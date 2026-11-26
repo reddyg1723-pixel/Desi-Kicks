@@ -24,6 +24,9 @@ export interface Product {
   artisanRegion?: string;
   sizes: string[];
   variants?: ProductVariant[];
+  arModelGlb?: string;
+  arModelUsdz?: string;
+  arScale?: string;
   isActive: boolean;
   totalSold: number;
   createdAt: string;

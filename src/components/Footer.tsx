@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 export function Footer() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
 
@@ -50,7 +51,7 @@ export function Footer() {
             Customer Support
           </h5>
           <ul className="space-y-2.5 text-xs md:text-sm text-white/60">
-            <li className="hover:text-primary transition-colors cursor-pointer w-fit">Track Your Order</li>
+            <li onClick={() => navigate('/profile')} className="hover:text-primary transition-colors cursor-pointer w-fit">Track Your Order</li>
             <li className="hover:text-primary transition-colors cursor-pointer w-fit">Shipping & Dispatch Policy</li>
             <li className="hover:text-primary transition-colors cursor-pointer w-fit">7-Day Size Exchanges & Returns</li>
             <li className="hover:text-primary transition-colors cursor-pointer w-fit">Authenticity Verification</li>

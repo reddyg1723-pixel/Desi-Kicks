@@ -223,5 +223,8 @@ export function getEnrichedProductDetails(product: ProductDetails): ProductDetai
     idealFor: catalogData.idealFor || 'All-day comfort, festive occasions & daily style',
     sizes: catalogData.sizes || ['UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11'],
     additionalImages: images,
+    arModelGlb: catalogData.arModelGlb || product.arModelGlb,
+    arModelUsdz: catalogData.arModelUsdz || product.arModelUsdz,
+    arScale: catalogData.arScale || product.arScale,
   };
 }

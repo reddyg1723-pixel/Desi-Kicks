@@ -34,5 +34,8 @@ export interface Order {
   orderStatus: OrderStatus;
   createdAt: string;
   estimatedDelivery?: string;
+  awbCode?: string;
+  courierName?: string;
+  trackingUrl?: string;
 }
 

@@ -78,7 +78,22 @@ export function AdminPage() {
     stockUK9: 25,
     stockUK10: 15,
     stockUK11: 8,
+    arModelGlb: '',
   });
+
+  const handleFileUpload = (
+    field: 'img' | 'additionalImg1' | 'additionalImg2' | 'arModelGlb',
+    file: File | null
+  ) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      if (typeof event.target?.result === 'string') {
+        setFormData((prev) => ({ ...prev, [field]: event.target!.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const showToast = (message: string) => {
     setSuccessToast(message);
@@ -151,6 +166,7 @@ export function AdminPage() {
       artisanRegion: formData.artisanRegion.trim() || 'Jaipur, Rajasthan',
       sizes,
       variants,
+      arModelGlb: formData.arModelGlb ? formData.arModelGlb.trim() : undefined,
       isActive: true,
     };
 
@@ -181,6 +197,7 @@ export function AdminPage() {
       stockUK9: 25,
       stockUK10: 15,
       stockUK11: 8,
+      arModelGlb: '',
     });
   };
 
@@ -1077,19 +1094,83 @@ export function AdminPage() {
                 <h4 className="text-xs font-bold text-primary uppercase tracking-wider mb-3">
                   3. Images & Showcase Media
                 </h4>
-                <div className="space-y-3">
+                <div className="space-y-4">
+                  {/* Primary Image */}
                   <div>
                     <label className="block text-xs font-bold text-gray-700 mb-1">
-                      Primary Image URL *
+                      Primary Shoe Image *
                     </label>
-                    <input
-                      type="url"
-                      required
-                      placeholder="https://..."
-                      value={formData.img}
-                      onChange={(e) => setFormData({ ...formData, img: e.target.value })}
-                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs text-gray-900 focus:outline-none focus:border-primary"
-                    />
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        required
+                        placeholder="https://... or /shoes/my-shoe.jpg or upload below"
+                        value={formData.img}
+                        onChange={(e) => setFormData({ ...formData, img: e.target.value })}
+                        className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs text-gray-900 focus:outline-none focus:border-primary"
+                      />
+                      <label className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border border-gray-300 transition-colors shrink-0">
+                        <Icon name="photo_camera" className="w-4 h-4 text-primary" />
+                        <span>Upload Photo</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => handleFileUpload('img', e.target.files?.[0] || null)}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Additional Gallery Photos */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                        Gallery Photo 2 (Side Angle)
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Image URL or upload"
+                          value={formData.additionalImg1}
+                          onChange={(e) => setFormData({ ...formData, additionalImg1: e.target.value })}
+                          className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary"
+                        />
+                        <label className="px-2.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-medium flex items-center justify-center cursor-pointer border border-gray-300 transition-colors shrink-0">
+                          <Icon name="photo_camera" className="w-3.5 h-3.5 text-primary" />
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => handleFileUpload('additionalImg1', e.target.files?.[0] || null)}
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                        Gallery Photo 3 (Top / Sole View)
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Image URL or upload"
+                          value={formData.additionalImg2}
+                          onChange={(e) => setFormData({ ...formData, additionalImg2: e.target.value })}
+                          className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary"
+                        />
+                        <label className="px-2.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-medium flex items-center justify-center cursor-pointer border border-gray-300 transition-colors shrink-0">
+                          <Icon name="photo_camera" className="w-3.5 h-3.5 text-primary" />
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => handleFileUpload('additionalImg2', e.target.files?.[0] || null)}
+                          />
+                        </label>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Sample Quick Pick Buttons */}
@@ -1129,11 +1210,44 @@ export function AdminPage() {
                       <div className="text-xs">
                         <span className="font-bold text-gray-900 block">Image Preview</span>
                         <span className="text-gray-400 text-[11px]">
-                          This thumbnail will be used on cards & catalog shelves.
+                          This photo will be displayed on the product cards, gallery, and AR poster!
                         </span>
                       </div>
                     </div>
                   )}
+
+                  {/* 3D AR Model (.glb) Upload */}
+                  <div className="pt-2 border-t border-gray-200/60">
+                    <label className="block text-xs font-bold text-gray-700 mb-1 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <Icon name="view_ar" className="w-4 h-4 text-primary" />
+                        <span>Custom 3D AR Model (.glb)</span>
+                      </span>
+                      <span className="text-[10px] text-gray-400 font-normal">Optional</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="Leave blank to use default calibrated 3D shoe, or enter /models/my-shoe.glb"
+                        value={formData.arModelGlb}
+                        onChange={(e) => setFormData({ ...formData, arModelGlb: e.target.value })}
+                        className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs text-gray-900 focus:outline-none focus:border-primary"
+                      />
+                      <label className="px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border border-gray-300 transition-colors shrink-0">
+                        <Icon name="package" className="w-4 h-4 text-primary" />
+                        <span>Upload .glb</span>
+                        <input
+                          type="file"
+                          accept=".glb,.gltf"
+                          className="hidden"
+                          onChange={(e) => handleFileUpload('arModelGlb', e.target.files?.[0] || null)}
+                        />
+                      </label>
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
+                      If left empty, Desi-Kicks automatically uses the size-calibrated 3D sneaker. To use your exact shoe in 3D AR, convert your shoe photo using a free AI 3D tool (like Tripo3D or Meshy), download the <code>.glb</code>, and upload it here.
+                    </p>
+                  </div>
                 </div>
               </div>
 

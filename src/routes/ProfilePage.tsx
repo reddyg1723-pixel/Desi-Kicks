@@ -4,6 +4,8 @@ import { Icon } from '../components/ui/Icon';
 import type { IconName } from '../components/ui/Icon';
 import { useCart } from '../context/CartContext';
 import { useOrders } from '../context/OrderContext';
+import { OrderTrackingModal } from '../components/OrderTrackingModal';
+import type { Order } from '../types/order';
 
 interface ProfilePageProps {
   onBackToHome?: () => void;
@@ -18,6 +20,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
   const handleCart = onNavigateToCart || (() => navigate('/cart'));
 
   const [activeTab, setActiveTab] = useState<TabType>('orders');
+  const [trackingOrder, setTrackingOrder] = useState<Order | null>(null);
   const [copiedReferral, setCopiedReferral] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [bagFeedback, setBagFeedback] = useState<string | null>(null);
@@ -299,9 +302,28 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                       ))}
                     </div>
 
+                    {/* Shiprocket status banner */}
+                    <div className="bg-orange-50/70 border border-orange-200/60 rounded-xl p-2.5 my-3 flex items-center justify-between text-xs">
+                      <span className="text-gray-600 flex items-center gap-1.5 font-medium">
+                        <Icon name="truck" className="w-3.5 h-3.5 text-primary" />
+                        <span>{ord.courierName || 'Shiprocket Logistics'}:</span>
+                      </span>
+                      {ord.awbCode ? (
+                        <span className="font-mono font-bold text-primary">AWB #{ord.awbCode}</span>
+                      ) : (
+                        <span className="text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
+                          Shiprocket Synced ✓
+                        </span>
+                      )}
+                    </div>
+
                     <div className="flex flex-wrap gap-2.5 mt-5 pt-4 border-t border-gray-100">
-                      <button className="bg-primary text-white text-xs font-bold px-4 py-2 rounded-xl hover:bg-[#8A2600] transition-colors cursor-pointer">
-                        Track Live Delivery
+                      <button
+                        onClick={() => setTrackingOrder(ord)}
+                        className="bg-primary hover:bg-[#8A2600] text-white text-xs font-bold px-4 py-2 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Icon name="truck" className="w-3.5 h-3.5" />
+                        <span>Track Live Delivery</span>
                       </button>
                       <button className="bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold px-4 py-2 rounded-xl transition-colors cursor-pointer">
                         Size Exchange or Return
@@ -755,6 +777,13 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
           </div>
         </div>
       </div>
+
+      {/* Live Order Tracking Modal */}
+      <OrderTrackingModal
+        order={trackingOrder}
+        isOpen={!!trackingOrder}
+        onClose={() => setTrackingOrder(null)}
+      />
     </div>
   );
 }
