@@ -9,6 +9,7 @@ import { useOrders } from '../context/OrderContext';
 import { useAuth } from '../context/AuthContext';
 import { useWishlist, type WishlistItem } from '../context/WishlistContext';
 import { createReturnExchangeInSupabase, isSupabaseConfigured } from '../lib/supabase';
+import { OrderTrackingModal } from '../components/OrderTrackingModal';
 import type { Order } from '../types/order';
 
 interface ProfilePageProps {
@@ -756,6 +757,21 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                           </div>
                         </div>
 
+                        {/* Shiprocket status banner */}
+                        <div className="bg-orange-50/70 border border-orange-200/60 rounded-xl p-2.5 my-3 flex items-center justify-between text-xs">
+                          <span className="text-gray-600 flex items-center gap-1.5 font-medium">
+                            <Icon name="truck" className="w-3.5 h-3.5 text-primary" />
+                            <span>{ord.courierName || 'Shiprocket Logistics'}:</span>
+                          </span>
+                          {ord.awbCode ? (
+                            <span className="font-mono font-bold text-primary">AWB #{ord.awbCode}</span>
+                          ) : (
+                            <span className="text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
+                              Shiprocket Synced ✓
+                            </span>
+                          )}
+                        </div>
+
                         {/* Order Items */}
                         <div className="space-y-3">
                           {ord.items.map((item, idx) => (
@@ -1394,130 +1410,12 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
         </div>
       </div>
 
-      {/* =========================================================================
-          MODAL 1: LIVE DELIVERY TRACKING MODAL
-         ========================================================================= */}
-      {trackingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            onClick={() => setTrackingOrder(null)}
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs animate-fade-in"
-          />
-          <div className="relative bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full z-10 shadow-2xl border border-gray-100 animate-scale-up space-y-5">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <div>
-                <span className="text-[10px] font-bold text-primary uppercase tracking-wider block">
-                  Live Dispatch Tracking
-                </span>
-                <h3 className="font-anton text-xl text-gray-900 uppercase">
-                  Order #{trackingOrder.orderNumber}
-                </h3>
-              </div>
-              <button
-                onClick={() => setTrackingOrder(null)}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg text-lg font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Courier Details */}
-            <div className="bg-gray-50 p-4 rounded-2xl border border-gray-100 flex items-center justify-between text-xs">
-              <div>
-                <span className="text-[10px] text-gray-400 uppercase font-bold block">Courier Partner</span>
-                <span className="font-bold text-gray-900">Blue Dart Express Air</span>
-              </div>
-              <div className="text-right">
-                <span className="text-[10px] text-gray-400 uppercase font-bold block">AWB Tracking #</span>
-                <span className="font-mono font-bold text-primary">
-                  CYS{trackingOrder.orderNumber.replace(/[^0-9]/g, '') || '8294103'}
-                </span>
-              </div>
-            </div>
-
-            {/* Tracking Stepper Timeline */}
-            <div className="space-y-4 pt-2">
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs shrink-0 font-bold">
-                  ✓
-                </div>
-                <div>
-                  <h5 className="font-bold text-xs text-gray-900">Order Placed &amp; Verified</h5>
-                  <p className="text-[11px] text-gray-500">
-                    Payment verified ({trackingOrder.paymentMethod}). Sent to artisan footwear workshop.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs shrink-0 font-bold">
-                  ✓
-                </div>
-                <div>
-                  <h5 className="font-bold text-xs text-gray-900">Handcrafted &amp; Quality Check Passed</h5>
-                  <p className="text-[11px] text-gray-500">
-                    Inspected for arch cushioning, stitch alignment, and luxury velvet/leather finish.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-xs shrink-0 font-bold ${
-                    trackingOrder.orderStatus === 'SHIPPED' || trackingOrder.orderStatus === 'DELIVERED'
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-gray-200 text-gray-500'
-                  }`}
-                >
-                  {trackingOrder.orderStatus === 'SHIPPED' || trackingOrder.orderStatus === 'DELIVERED' ? '✓' : '3'}
-                </div>
-                <div>
-                  <h5 className="font-bold text-xs text-gray-900">Handed Over to Courier Hub</h5>
-                  <p className="text-[11px] text-gray-500">
-                    Dispatched from Bengaluru Central Hub. Express air transit active.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-xs shrink-0 font-bold ${
-                    trackingOrder.orderStatus === 'DELIVERED'
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-gray-200 text-gray-500'
-                  }`}
-                >
-                  {trackingOrder.orderStatus === 'DELIVERED' ? '✓' : '4'}
-                </div>
-                <div>
-                  <h5 className="font-bold text-xs text-gray-900">Doorstep Delivery</h5>
-                  <p className="text-[11px] text-gray-500">
-                    {trackingOrder.estimatedDelivery
-                      ? `Expected by ${trackingOrder.estimatedDelivery}`
-                      : 'Arriving in 3-5 business days'}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Destination */}
-            <div className="border-t border-gray-100 pt-3 text-xs text-gray-600">
-              <span className="font-bold text-gray-900 block mb-0.5">Shipping Destination:</span>
-              <p>
-                {trackingOrder.shippingAddress.street}, {trackingOrder.shippingAddress.city},{' '}
-                {trackingOrder.shippingAddress.state} - {trackingOrder.shippingAddress.pincode}
-              </p>
-            </div>
-
-            <button
-              onClick={() => setTrackingOrder(null)}
-              className="w-full py-2.5 rounded-xl bg-gray-900 text-white text-xs font-bold hover:bg-gray-800 transition-colors"
-            >
-              Close Live Tracking
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Live Order Tracking Modal (Shiprocket) */}
+      <OrderTrackingModal
+        order={trackingOrder}
+        isOpen={!!trackingOrder}
+        onClose={() => setTrackingOrder(null)}
+      />
 
       {/* =========================================================================
           MODAL 2: 36-HOUR SIZE EXCHANGE MODAL (EXCHANGE ONLY)

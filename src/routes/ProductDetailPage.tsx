@@ -33,9 +33,17 @@ function ProductDetailContent({ product }: { product: Product }) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
 
   // Size & Quantity state
-  const [selectedSize, setSelectedSize] = useState<string>(
-    () => product.sizes?.[2] || product.sizes?.[0] || 'UK 8'
-  );
+  const [selectedSize, setSelectedSize] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const sizeParam = params.get('size');
+      if (sizeParam) {
+        const num = sizeParam.match(/\d+/);
+        if (num) return `UK ${num[0]}`;
+      }
+    }
+    return product.sizes?.[2] || product.sizes?.[0] || 'UK 8';
+  });
   const [quantity, setQuantity] = useState<number>(1);
   const { isInWishlist, toggleWishlist } = useWishlist();
   const productKey = product.id || product.slug || product.name;

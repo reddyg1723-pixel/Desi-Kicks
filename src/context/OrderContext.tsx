@@ -176,6 +176,9 @@ interface CreateOrderInput {
   shippingFee: number;
   totalAmount: number;
   paymentMethod: 'UPI' | 'Card' | 'NetBanking' | 'COD';
+  awbCode?: string;
+  courierName?: string;
+  trackingUrl?: string;
 }
 
 interface OrderContextType {
@@ -284,6 +287,9 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       orderStatus: 'PENDING',
       createdAt: new Date().toISOString(),
       estimatedDelivery: '3-5 Business Days',
+      awbCode: input.awbCode,
+      courierName: input.courierName,
+      trackingUrl: input.trackingUrl,
     };
 
     setOrders((prev) => [newOrder, ...prev]);

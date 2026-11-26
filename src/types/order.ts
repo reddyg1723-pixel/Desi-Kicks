@@ -53,5 +53,8 @@ export interface Order {
   estimatedDelivery?: string;
   shippingLabel?: ShippingLabelData;
   cancellationReason?: string;
+  awbCode?: string;
+  courierName?: string;
+  trackingUrl?: string;
 }
 

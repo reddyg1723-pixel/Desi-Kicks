@@ -336,6 +336,7 @@ export function AdminPage() {
       artisanRegion: formData.artisanRegion.trim() || 'Jaipur, Rajasthan',
       sizes: finalSizes,
       variants,
+      arModelGlb: formData.arModelGlb ? formData.arModelGlb.trim() : undefined,
       isActive: true,
     };
 

@@ -27,6 +27,7 @@ export type ProductFormData = {
   additionalImg2: string;
   additionalImg3: string;
   additionalImg4: string;
+  arModelGlb?: string;
 };
 
 interface AddProductModalProps {

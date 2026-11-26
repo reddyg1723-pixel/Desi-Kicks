@@ -11,6 +11,8 @@ import {
   getActiveCouponsFromSupabase,
   isSupabaseConfigured,
 } from '../lib/supabase';
+import { createShiprocketOrder } from '../services/shiprocket';
+import { PaymentMethodSelector } from '../components/checkout/PaymentMethodSelector';
 
 interface CartPageProps {
   onContinueShopping?: () => void;
@@ -82,11 +84,18 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
   // Checkout modal states
   const { createOrder } = useOrders();
   const [isCheckingOut, setIsCheckingOut] = useState(false);
-  const [selectedPayment, setSelectedPayment] = useState<'upi' | 'cod' | 'card'>('upi');
+  const [selectedPayment, setSelectedPayment] = useState<'upi' | 'card' | 'netbanking' | 'cod'>('upi');
   const [orderPlaced, setOrderPlaced] = useState(false);
   const [placedOrderNumber, setPlacedOrderNumber] = useState<string>('CYS-2026-9852');
   const [stockError, setStockError] = useState<string>('');
   const [addressErrors, setAddressErrors] = useState<Record<string, string>>({});
+  const [isCreatingShiprocketOrder, setIsCreatingShiprocketOrder] = useState(false);
+  const [shiprocketInfo, setShiprocketInfo] = useState<{
+    awbCode?: string;
+    courierName?: string;
+    trackingUrl?: string;
+    isMock?: boolean;
+  } | null>(null);
 
   // Shipping Address Form state pre-filled from storage or auth
   const [addressForm, setAddressForm] = useState<ShippingAddressForm>(() => {
@@ -235,7 +244,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
   const finalTotal = Math.max(0, subtotal + careKitPrice - couponDiscount - walletCoinsDiscount);
   const totalSavedWithCoupons = totalSavings + couponDiscount + walletCoinsDiscount + (addCareKit ? 200 : 0);
 
-  const handlePlaceOrder = () => {
+  const handlePlaceOrder = async () => {
     setStockError('');
     const errors: Record<string, string> = {};
 
@@ -289,6 +298,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       return;
     }
 
+    setIsCreatingShiprocketOrder(true);
     // Deduct stock from variant inventory
     deductVariantStock(itemsToCheck);
 
@@ -296,6 +306,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       upi: 'UPI' as const,
       cod: 'COD' as const,
       card: 'Card' as const,
+      netbanking: 'NetBanking' as const,
     };
     const paymentMethod = methodMap[selectedPayment] || 'UPI';
 
@@ -316,6 +327,31 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       pincode: addressForm.pincode.trim(),
     };
 
+    const generatedOrderNum = `CYS-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    // Dispatch directly to Shiprocket for order creation & AWB generation
+    const srResult = await createShiprocketOrder({
+      orderNumber: generatedOrderNum,
+      items: cartItems.map((i) => ({
+        name: i.name,
+        sku: `${i.id}-${i.size}`,
+        units: i.quantity,
+        selling_price: i.price,
+      })),
+      customer: {
+        name: addressForm.fullName.trim(),
+        email: addressForm.email.trim(),
+        phone: cleanPhone,
+        street: addressForm.street.trim(),
+        city: addressForm.city.trim(),
+        state: addressForm.state.trim(),
+        pincode: addressForm.pincode.trim(),
+        country: 'India',
+      },
+      paymentMethod,
+      totalAmount: finalTotal,
+    });
+
     const newOrder = createOrder({
       customerName: addressForm.fullName.trim(),
       customerEmail: addressForm.email.trim(),
@@ -327,6 +363,9 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       shippingFee: 0,
       totalAmount: finalTotal,
       paymentMethod,
+      awbCode: srResult.awbCode,
+      courierName: srResult.courierName,
+      trackingUrl: srResult.trackingUrl,
     });
 
     // Save address for future orders
@@ -336,8 +375,15 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       // ignore
     }
 
+    setShiprocketInfo({
+      awbCode: srResult.awbCode,
+      courierName: srResult.courierName,
+      trackingUrl: srResult.trackingUrl,
+      isMock: srResult.isMock,
+    });
     setPlacedOrderNumber(newOrder.orderNumber);
     setOrderPlaced(true);
+    setIsCreatingShiprocketOrder(false);
     clearCart();
   };
 
@@ -395,9 +441,55 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                   : 'Credit / Debit Card'}
               </span>
             </div>
+
+            {/* Shiprocket Logistics Details */}
+            {shiprocketInfo && (
+              <div className="pt-2 border-t border-orange-200/60 space-y-1.5">
+                <div className="flex justify-between items-center">
+                  <span className="text-gray-500 font-medium flex items-center gap-1">
+                    <Icon name="truck" className="w-3.5 h-3.5 text-primary" />
+                    <span>Shiprocket Logistics:</span>
+                  </span>
+                  <span className="font-bold text-gray-900">{shiprocketInfo.courierName || 'Shiprocket Logistics'}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-gray-500 font-medium">Status:</span>
+                  {shiprocketInfo.awbCode ? (
+                    <span className="font-mono font-bold text-primary bg-white px-2 py-0.5 rounded border border-orange-200 shadow-2xs">
+                      AWB: {shiprocketInfo.awbCode}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                      Order Synced to Shiprocket ✓
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-3">
+            {shiprocketInfo?.awbCode ? (
+              <a
+                href={`https://shiprocket.co/tracking/${shiprocketInfo.awbCode}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Icon name="truck" className="w-4 h-4" />
+                <span>Track AWB on Shiprocket ↗</span>
+              </a>
+            ) : (
+              <a
+                href="https://app.shiprocket.in/orders"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Icon name="truck" className="w-4 h-4" />
+                <span>View Order in Shiprocket Dashboard ↗</span>
+              </a>
+            )}
             <button
               onClick={handleViewOrders}
               className="w-full bg-primary hover:bg-[#8A2600] text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors shadow-md cursor-pointer"
@@ -1079,6 +1171,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
             </div>
 
             {/* Payment Method Choice */}
+            {/* Payment Method Choice (UPI Apps, QR, Cards, NetBanking, COD) */}
             <div className="mt-5">
               <h4 className="text-xs font-bold text-gray-900 uppercase tracking-wider mb-2">
                 2. Select Payment Method
@@ -1123,6 +1216,11 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                   <span className="text-[10px] text-gray-500 block">Debit / Credit</span>
                 </button>
               </div>
+              <PaymentMethodSelector
+                selectedPayment={selectedPayment}
+                onSelectPayment={(p) => setSelectedPayment(p)}
+                totalAmount={finalTotal}
+              />
             </div>
 
             {/* Final Pay CTA */}
@@ -1136,9 +1234,17 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
 
               <button
                 onClick={handlePlaceOrder}
-                className="bg-primary hover:bg-[#8A2600] active:scale-95 text-white font-bold text-xs uppercase tracking-wider px-6 py-3.5 rounded-xl shadow-lg transition-all cursor-pointer"
+                disabled={isCreatingShiprocketOrder}
+                className="bg-primary hover:bg-[#8A2600] active:scale-95 disabled:opacity-70 text-white font-bold text-xs uppercase tracking-wider px-6 py-3.5 rounded-xl shadow-lg transition-all cursor-pointer flex items-center gap-2"
               >
-                Place Footwear Order ✓
+                {isCreatingShiprocketOrder ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Connecting Shiprocket...</span>
+                  </>
+                ) : (
+                  <span>Place Footwear Order ✓</span>
+                )}
               </button>
             </div>
           </div>

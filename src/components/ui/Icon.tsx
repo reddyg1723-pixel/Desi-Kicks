@@ -35,7 +35,9 @@ export type IconName =
   | 'close'
   | 'lock'
   | 'edit'
-  | 'archive';
+  | 'archive'
+  | 'view_ar'
+  | 'qr_code';
 
 interface IconProps extends React.SVGProps<SVGSVGElement> {
   name: IconName;
@@ -306,6 +308,31 @@ export function Icon({ name, className = '', filled = false, ...props }: IconPro
           <rect width="20" height="5" x="2" y="3" rx="1" />
           <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
           <path d="M10 12h4" />
+        </svg>
+      );
+    case 'view_ar':
+      return (
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`lucide lucide-box ${className}`} {...props}>
+          <path d="m21.12 6.4-6.05-3.46a2 2 0 0 0-1.94 0l-6.05 3.46a2 2 0 0 0-1 1.73v6.94a2 2 0 0 0 1 1.73l6.05 3.46a2 2 0 0 0 1.94 0l6.05-3.46a2 2 0 0 0 1-1.73V8.13a2 2 0 0 0-1-1.73Z" />
+          <path d="M3.27 6.96 12 12.01l8.73-5.05" />
+          <path d="M12 22.08V12" />
+        </svg>
+      );
+    case 'qr_code':
+      return (
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`lucide lucide-qr-code ${className}`} {...props}>
+          <rect width="5" height="5" x="3" y="3" rx="1" />
+          <rect width="5" height="5" x="16" y="3" rx="1" />
+          <rect width="5" height="5" x="3" y="16" rx="1" />
+          <path d="M21 16h-3a2 2 0 0 0-2 2v3" />
+          <path d="M21 21v.01" />
+          <path d="M12 7v3a2 2 0 0 1-2 2H7" />
+          <path d="M3 12h.01" />
+          <path d="M12 3h.01" />
+          <path d="M12 16v.01" />
+          <path d="M16 12h1" />
+          <path d="M21 12v.01" />
+          <path d="M12 21v-1" />
         </svg>
       );
     default:

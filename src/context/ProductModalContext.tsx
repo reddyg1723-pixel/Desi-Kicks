@@ -20,6 +20,9 @@ export interface ProductDetails {
   insoleType?: string;
   idealFor?: string;
   sizes?: string[];
+  arModelGlb?: string;
+  arModelUsdz?: string;
+  arScale?: string;
 }
 
 interface ProductModalContextType {
