@@ -102,6 +102,20 @@ export const PRODUCT_TAXONOMY: CategoryTaxonomy[] = [
     ],
     description: 'High-rebound shock absorbing trainers engineered for running and workouts.',
   },
+  {
+    id: 'accessories',
+    name: 'Accessories',
+    slug: 'accessories',
+    targetGender: 'Unisex',
+    subcategories: [
+      'Shoe Polish & Creams',
+      'Brushes & Buffers',
+      'Water & Stain Sprays',
+      'Shoe Trees & Shapers',
+      'Insoles & Laces',
+    ],
+    description: 'Natural beeswax leather creams, German horsehair brushes, and sneaker care essentials.',
+  },
 ];
 
 export const STANDARD_UK_SIZES = ['UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11'] as const;

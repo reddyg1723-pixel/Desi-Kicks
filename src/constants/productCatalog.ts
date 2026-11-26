@@ -179,6 +179,82 @@ export const PRODUCT_CATALOG_DETAILS: Record<string, Partial<ProductDetails>> = 
       'https://images.unsplash.com/photo-1535043934128-cf0b28d52f95?q=80&w=800&auto=format&fit=crop',
     ],
   },
+  'Pure Beeswax & Carnauba Leather Polish Cream': {
+    category: 'Accessories',
+    tag: 'Shoe Care Essential',
+    rating: 4.9,
+    reviewsCount: 410,
+    story:
+      'Formulated to protect and patina Agra full-grain leather, restoring suppleness without chemical silicone buildup.',
+    description:
+      'All-natural restorative shoe cream enriched with pure beeswax, carnauba, and sweet almond oil for a deep mirror gloss and leather nourishment.',
+    upperMaterial: 'Organic Beeswax & Carnauba Base (100ml Glass Jar)',
+    soleMaterial: 'Safe for all genuine crust leather, loafers & mojaris',
+    insoleType: 'Deep nourishment + Water-Resistant Barrier',
+    idealFor: 'Full-Grain Leather Loafers, Dress Shoes & Formal Footwear',
+    sizes: ['Universal (100ml)'],
+    additionalImages: [
+      'https://images.unsplash.com/photo-1582845512747-e42001c95638?q=80&w=800&auto=format&fit=crop',
+      'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?q=80&w=800&auto=format&fit=crop',
+    ],
+  },
+  'German 100% Horsehair Buffing & Shine Brush': {
+    category: 'Accessories',
+    tag: 'Artisan Tool',
+    rating: 4.9,
+    reviewsCount: 380,
+    story:
+      'Crafted with curved ergonomic finger-grooves so you can buff your leather dress shoes to a high shine in seconds.',
+    description:
+      'Dense natural horsehair bristles set in a contoured beechwood handle for scratch-free dust removal and effortless mirror buffing.',
+    upperMaterial: '100% Genuine Natural Horsehair Bristles',
+    soleMaterial: 'FSC-Certified Solid Natural Beechwood Handle',
+    insoleType: 'Zero scratch guarantee on soft leathers',
+    idealFor: 'Daily Dust Removal & High-Gloss Mirror Buffing',
+    sizes: ['Standard Ergonomic'],
+    additionalImages: [
+      'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?q=80&w=800&auto=format&fit=crop',
+      'https://images.unsplash.com/photo-1582845512747-e42001c95638?q=80&w=800&auto=format&fit=crop',
+    ],
+  },
+  'Nano Hydrophobic Rain & Stain Protectant Spray': {
+    category: 'Accessories',
+    tag: 'Sneaker Shield',
+    rating: 4.8,
+    reviewsCount: 520,
+    story:
+      'Engineered for Indian climate conditions. Keeps white sneakers and suede footwear spotless for up to 30 days per coat.',
+    description:
+      'Invisible molecular shield repelling monsoon mud, puddles, coffee spills, and dust across sneakers, canvas, suede, and leather.',
+    upperMaterial: 'Eco-Friendly Non-Aerosol Nano Formulation (250ml)',
+    soleMaterial: 'Compatible with Sneaker Mesh, Knit, Suede & Leather',
+    insoleType: 'Breathable Invisible Polymer Shield',
+    idealFor: 'White Sneakers, Suede Juttis, Daily Commuters & Monsoons',
+    sizes: ['250ml Bottle'],
+    additionalImages: [
+      'https://images.unsplash.com/photo-1542291026-7eec264c27ff?q=80&w=800&auto=format&fit=crop',
+      'https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?q=80&w=800&auto=format&fit=crop',
+    ],
+  },
+  'Aromatic Red Cedar Wood Adjustable Shoe Trees': {
+    category: 'Accessories',
+    tag: 'Longevity Essential',
+    rating: 4.9,
+    reviewsCount: 290,
+    story:
+      'Made from aromatic North American red cedar. Preserves the exact silhouette and fit of your favorite shoes for decades.',
+    description:
+      'Dual-spring split-toe aromatic cedar shoe trees that eliminate creases, absorb daily moisture, and naturally deodorize leather footwear.',
+    upperMaterial: '100% Solid Natural Unfinished Red Cedar',
+    soleMaterial: 'Stainless Steel Dual-Expansion Spring Core',
+    insoleType: 'Natural Moisture & Odor Absorption',
+    idealFor: 'Dress Shoes, Loafers, Boots & Preventing Leather Creases',
+    sizes: ['UK 6-8 (Medium)', 'UK 9-11 (Large)'],
+    additionalImages: [
+      'https://images.unsplash.com/photo-1533867617858-e7b97e060509?q=80&w=800&auto=format&fit=crop',
+      'https://images.unsplash.com/photo-1614252235316-8c857d38b5f4?q=80&w=800&auto=format&fit=crop',
+    ],
+  },
 };
 
 export function getEnrichedProductDetails(product: ProductDetails): ProductDetails {

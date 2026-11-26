@@ -152,7 +152,7 @@ export function Hero() {
     : 100 / totalTrackItems;
 
   return (
-    <div className="w-full max-w-[1600px] mx-auto px-2 sm:px-4 md:px-6 pt-2 pb-3">
+    <div className="w-full max-w-[1600px] mx-auto px-2 sm:px-4 md:px-6 pt-2 sm:pt-4 md:pt-5 pb-3 sm:pb-4 md:pb-5">
       <section
         key={slides.map((s) => s.id).join('-')}
         className="relative w-full aspect-[9/16] sm:aspect-[16/9] max-h-[85vh] sm:max-h-none overflow-hidden rounded-xl sm:rounded-2xl md:rounded-3xl shadow-sm bg-neutral-900 group select-none"

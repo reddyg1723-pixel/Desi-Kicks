@@ -124,6 +124,21 @@ export const COLLECTIONS_CONFIG: CollectionMeta[] = [
       'Oxford, Derby, and Goodyear-welted formal silhouettes from our Agra studio are currently under development.',
   },
   {
+    slug: 'accessories',
+    name: 'Accessories',
+    headline: 'Shoe Care & Footwear Accessories',
+    description:
+      'Natural beeswax leather creams, German horsehair buffing brushes, sneaker hydrophobic protectant sprays, and aromatic cedar shoe trees.',
+    seoTitle: 'Shoe Care, Leather Polishes & Accessories | CraftYourSole',
+    seoDescription:
+      'Shop handcrafted shoe care essentials: beeswax leather polish, horsehair brushes, hydrophobic sneaker protect sprays, and cedar shoe trees with free delivery.',
+    countLabel: 'Handcrafted Shoe Care',
+    img: 'https://images.unsplash.com/photo-1582845512747-e42001c95638?q=80&w=800&auto=format&fit=crop',
+    categoryKeywords: ['accessory', 'accessories', 'polish', 'brush', 'cream', 'spray', 'tree', 'cleaner', 'care', 'laces', 'insole'],
+    roadmapNote:
+      'Travel shoe care roll-packs, brass shoe horns, and organic dubbin waxes are currently under development.',
+  },
+  {
     slug: 'sale',
     name: 'Launch Offers & Sale',
     headline: 'CraftYourSole Launch Offers & Value Picks',

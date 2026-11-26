@@ -15,7 +15,7 @@ const NAV_LINKS: NavLinkItem[] = [
   { name: 'Men', path: '/collections/men' },
   { name: 'Women', path: '/collections/women' },
   { name: 'Kids', path: '/collections/kids' },
-  { name: 'Best Sellers', path: '/#best-sellers' },
+  { name: 'Accessories', path: '/collections/accessories' },
   { name: 'All Collections', path: '/collections' },
 ];
 

@@ -130,6 +130,15 @@ const CURATED_COLLECTIONS: CuratedCollectionCategory[] = [
     link: '/collections/gym-sports',
     alt: 'High-Impact Road Running Trainers & Gym Shoes',
   },
+  {
+    id: 'accessories',
+    title: 'Shoe Care & Accessories',
+    subtitle: 'Beeswax Polish, Brushes & Sprays',
+    count: 'Care Essentials',
+    img: 'https://images.unsplash.com/photo-1582845512747-e42001c95638?q=80&w=800&auto=format&fit=crop',
+    link: '/collections/accessories',
+    alt: 'Handcrafted Shoe Care, Polishes, Brushes & Accessories',
+  },
 ];
 
 export function AllCollectionsShowcase() {

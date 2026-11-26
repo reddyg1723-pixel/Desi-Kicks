@@ -14,11 +14,16 @@ export function LandingPage() {
         canonicalPath="/"
       />
       <MobileSearch />
-      <main>
+      <main className="pb-8 sm:pb-12 md:pb-16">
         <Hero />
         <GenderSelection />
         <BestSellers />
-        <WomensCollection />
+        <section
+          aria-label="Women's Footwear Collection"
+          className="w-full max-w-[1600px] mx-auto px-2 sm:px-4 md:px-6 py-6 md:py-10"
+        >
+          <WomensCollection />
+        </section>
       </main>
     </div>
   );
