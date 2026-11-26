@@ -27,6 +27,16 @@ import { BannersSection } from './admin/BannersSection';
 import { CouponsSection } from './admin/CouponsSection';
 import { ReturnsSection } from './admin/ReturnsSection';
 import { FooterSection } from './admin/FooterSection';
+import { SecuritySection } from './admin/SecuritySection';
+import {
+  logAdminActivity,
+  recordLoginAttempt,
+  getTwoFactorConfig,
+  verifyAdmin2FA,
+  isDeviceTrusted,
+  trustCurrentDevice,
+  getBruteForceAlert,
+} from '../lib/securityService';
 import {
   AddProductModal,
   EditProductModal,
@@ -93,6 +103,11 @@ export function AdminPage() {
   const [rememberMe, setRememberMe] = useState(true);
   const [loginError, setLoginError] = useState<string | null>(null);
 
+  // 2FA Security Challenge State
+  const [requires2FA, setRequires2FA] = useState(false);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [trustDevice, setTrustDevice] = useState(true);
+
   const handleAdminLogin = (e: React.FormEvent) => {
     e.preventDefault();
     const expectedUser = (import.meta.env.VITE_ADMIN_USER || 'admin@craftyoursole.in')
@@ -113,14 +128,53 @@ export function AdminPage() {
     const isPassValid = enteredPass === expectedPass;
 
     if (isUserValid && isPassValid) {
-      setIsAuthorized(true);
       setAdminUser(enteredUser);
+
+      // Check if 2FA is active and device is not trusted
+      const twoFaConfig = getTwoFactorConfig();
+      if (twoFaConfig.isEnabled && !isDeviceTrusted()) {
+        setRequires2FA(true);
+        setLoginError(null);
+        return;
+      }
+
+      recordLoginAttempt(enteredUser, 'SUCCESS');
+      setIsAuthorized(true);
       setLoginError(null);
       const storage = rememberMe ? localStorage : sessionStorage;
       storage.setItem('craftyoursole_admin_authorized', 'true');
       storage.setItem('craftyoursole_admin_user', enteredUser);
     } else {
-      setLoginError('Invalid username or password. Access denied.');
+      recordLoginAttempt(enteredUser || 'unknown_admin', 'FAILED');
+      const alertStatus = getBruteForceAlert();
+      setLoginError(
+        alertStatus.isAlert
+          ? `Multiple failed attempts detected (${alertStatus.failedCount}). Rate-limit monitor active.`
+          : 'Invalid username or password. Access denied.'
+      );
+    }
+  };
+
+  const handleVerify2FA = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!twoFactorCode.trim()) return;
+
+    const res = await verifyAdmin2FA(twoFactorCode);
+    if (res.success) {
+      if (trustDevice) {
+        trustCurrentDevice(30);
+      }
+      recordLoginAttempt(adminUser, 'SUCCESS');
+      setIsAuthorized(true);
+      setLoginError(null);
+      const storage = rememberMe ? localStorage : sessionStorage;
+      storage.setItem('craftyoursole_admin_authorized', 'true');
+      storage.setItem('craftyoursole_admin_user', adminUser);
+    } else {
+      recordLoginAttempt(adminUser, 'FAILED');
+      setLoginError(
+        res.error || 'Invalid 6-digit passcode or emergency recovery key. Access denied.'
+      );
     }
   };
 
@@ -148,6 +202,7 @@ export function AdminPage() {
     if (path.includes('/admin/coupons')) return 'coupons';
     if (path.includes('/admin/banners')) return 'banners';
     if (path.includes('/admin/footer')) return 'footer';
+    if (path.includes('/admin/security')) return 'security';
     return 'dashboard';
   }, [location.pathname]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -172,6 +227,16 @@ export function AdminPage() {
     } catch {
       // ignore
     }
+    logAdminActivity({
+      actorEmail: adminUser,
+      actionType: 'SYSTEM_CONFIG',
+      entityType: 'system',
+      actionSummary: next
+        ? 'Storefront Maintenance Mode ENABLED. Storefront locked to public.'
+        : 'Storefront Maintenance Mode DISABLED. Storefront restored live.',
+      status: 'SUCCESS',
+      details: { maintenanceMode: next },
+    });
     showToast(
       next
         ? 'Storefront Maintenance Mode ENABLED. Customer storefront is now offline.'
@@ -275,6 +340,14 @@ export function AdminPage() {
     };
 
     addProduct(newProd);
+    logAdminActivity({
+      actorEmail: adminUser,
+      actionType: 'CATALOG_MUTATION',
+      entityType: 'product',
+      entityId: newProd.name,
+      actionSummary: `Added new product "${newProd.name}" (₹${newProd.price})`,
+      details: { category: newProd.category, price: newProd.price },
+    });
     setIsAddModalOpen(false);
     showToast(`"${formData.name}" added to catalog!`);
     setFormData({
@@ -412,6 +485,14 @@ export function AdminPage() {
     });
     setIsEditModalOpen(false);
     setEditingProductId(null);
+    logAdminActivity({
+      actorEmail: adminUser,
+      actionType: 'CATALOG_MUTATION',
+      entityType: 'product',
+      entityId: editingProductId,
+      actionSummary: `Updated product details & variants for "${editFormData.name}"`,
+      details: { price: Number(editFormData.price) || 2495 },
+    });
     showToast(`"${editFormData.name}" updated successfully.`);
   };
 
@@ -514,6 +595,16 @@ export function AdminPage() {
         setLoginError={setLoginError}
         onSubmit={handleAdminLogin}
         onBack={() => navigate('/')}
+        requires2FA={requires2FA}
+        twoFactorCode={twoFactorCode}
+        setTwoFactorCode={setTwoFactorCode}
+        trustDevice={trustDevice}
+        setTrustDevice={setTrustDevice}
+        onVerify2FA={handleVerify2FA}
+        onBackToCredentials={() => {
+          setRequires2FA(false);
+          setLoginError(null);
+        }}
       />
     );
   }
@@ -526,6 +617,7 @@ export function AdminPage() {
     { id: 'coupons', label: 'Coupons', icon: 'tag', path: '/admin/coupons' },
     { id: 'banners', label: 'Hero Banners', icon: 'lifestyle', path: '/admin/banners', count: heroSlides.length },
     { id: 'footer', label: 'Footer CMS', icon: 'edit', path: '/admin/footer' },
+    { id: 'security', label: 'Security & Logs', icon: 'shield', path: '/admin/security' },
   ];
 
   return (
@@ -663,6 +755,10 @@ export function AdminPage() {
             <Route
               path="footer"
               element={<FooterSection showToast={showToast} />}
+            />
+            <Route
+              path="security"
+              element={<SecuritySection showToast={showToast} />}
             />
             <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
           </Routes>

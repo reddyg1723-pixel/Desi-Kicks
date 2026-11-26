@@ -184,7 +184,7 @@ export function assessOrderFraud(
   }
 
   // Rule 6: Address Completeness Check
-  const addr = (order.shippingAddress?.address || '').trim();
+  const addr = (order.shippingAddress?.street || '').trim();
   if (addr.length < 10) {
     score += 15;
     flags.push({
@@ -202,7 +202,7 @@ export function assessOrderFraud(
       (o) =>
         o.id !== order.id &&
         (o.customerPhone || '').replace(/\D/g, '') === phone &&
-        (o.orderStatus === 'PENDING' || o.orderStatus === 'PLACED')
+        (o.orderStatus === 'PENDING' || o.orderStatus === 'PACKING')
     );
     if (matchingPhoneOrders.length >= 2) {
       score += 25;

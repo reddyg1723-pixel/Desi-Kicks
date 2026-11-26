@@ -81,13 +81,21 @@ From royal velvet Zari-embroidered mojaris and Agra full-grain leather loafers t
 - **Printable GST Tax Invoices**: Dynamic, print-optimized tax invoices complete with HSN codes, SAC identifiers, SGST/CGST breakdowns, and order timestamps.
 
 ### Admin Operations Portal (`/admin/*`)
-- **Protected Operations Access**: Dedicated administrator authentication credentials decoupled from customer accounts.
+- **Protected Operations Access**: Dedicated administrator authentication credentials decoupled from customer accounts with optional Two-Factor Authentication (2FA).
 - **Executive Analytics Dashboard**: Real-time gross merchandise value (GMV), total order counts, average order value (AOV), fulfillment status pipelines, trailing 7-day revenue visualization, and top-selling SKUs.
 - **Product Catalog Management**: Full CRUD operations for products—custom slugs, pricing, artisan stories, taxonomy categories/subcategories, target gender, tags, and 5-angle image URLs.
 - **Granular Variant Inventory Management**: Add, update, and manage individual size inventory levels (UK 1 to UK 12) with visual low-stock warning pills (`stock <= 5`).
 - **Direct Image Uploads (`ImageUploadField.tsx`)**: Drag-and-drop file upload with automated upload to Supabase Storage bucket (`product-images`) and instant preview.
 - **Hero Banner CMS (`BannersSection.tsx`)**: Manage homepage hero slides—add, edit, toggle active status, adjust transition orders, and configure desktop/mobile image assets.
-- **Order Fulfillment Workflow**: Transition order states, view customer shipping details, load simulated test orders, and manage order logs.
+- **Order Approval & Fulfillment Workflow (`OrdersSection.tsx`)**: Two-step merchant order dispatch workflow with **`Accept & Ship`** (auto-transitions to `SHIPPED` and generates print-ready 4"×6" BlueDart / Delhivery carrier shipping label with barcode & routing code) and **`Decline`** (cancels order with merchant reason).
+- **Self-Serve 36-Hour Size Exchanges (`ReturnsSection.tsx`)**: Queue management for customer size exchanges under the strict 36-hour exchange-only policy.
+- **Dynamic Footer CMS (`FooterSection.tsx`)**: Full direct customization of footer content, category links, social profiles, trust badges, and policy disclaimers.
+- **Security & Audit Logs Center (`SecuritySection.tsx`)**:
+  - **Activity Audit Trail**: Chronological event logging for merchant mutations (catalog changes, order approvals/declines, banner edits, promo codes, maintenance toggles) with diff inspection and CSV export.
+  - **Login Monitoring & Device History**: Tracking of active sessions, client IP addresses, OS/browser detection, brute-force rate-limit alerts, and 1-click remote session termination.
+  - **Two-Factor Authentication (2FA)**: RFC 6238 TOTP authenticator app support (Google Authenticator, Authy, Apple Passwords), Base32 secret key, visual QR code, and 8 single-use emergency backup recovery keys.
+  - **Fraud Detection Engine**: Algorithmic order risk scoring (0–100) flagging high-value COD, disposable/burner email inboxes, malformed pin codes, order velocity bursts, and an editable blocklist (phones, emails, pincodes).
+  - **Database Backup & Recovery**: 1-click complete JSON database snapshots, PostgreSQL / Supabase SQL dump generation, and restore point recovery simulator.
 
 ### Algorithmic Best Seller Engine
 Rather than arbitrary merchant placement, the storefront's Best Seller shelf utilizes an objective 4-pillar scoring algorithm (`bestSellerAlgorithm.ts`):

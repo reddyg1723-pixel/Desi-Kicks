@@ -1,7 +1,15 @@
 import type { ProductGender } from '../../types/product';
 import type { IconName } from '../../components/ui/Icon';
 
-export type AdminSection = 'dashboard' | 'catalog' | 'orders' | 'returns' | 'coupons' | 'banners' | 'footer';
+export type AdminSection =
+  | 'dashboard'
+  | 'catalog'
+  | 'orders'
+  | 'returns'
+  | 'coupons'
+  | 'banners'
+  | 'footer'
+  | 'security';
 
 export interface AdminNavItem {
   id: AdminSection;

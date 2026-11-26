@@ -140,7 +140,53 @@ CREATE TABLE IF NOT EXISTS public.site_settings (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
--- 9. ENABLE ROW LEVEL SECURITY (RLS)
+-- 9. AUDIT LOGS TABLE (Merchant Activity & Mutation Logs)
+CREATE TABLE IF NOT EXISTS public.audit_logs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    actor_email TEXT NOT NULL,
+    action_type TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT,
+    action_summary TEXT NOT NULL,
+    details JSONB DEFAULT '{}'::jsonb,
+    ip_address TEXT,
+    user_agent TEXT,
+    status TEXT DEFAULT 'SUCCESS',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_logs_actor ON public.audit_logs(actor_email);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON public.audit_logs(action_type);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON public.audit_logs(created_at DESC);
+
+-- 10. LOGIN HISTORY TABLE (Security Monitoring & Device History)
+CREATE TABLE IF NOT EXISTS public.login_history (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_email TEXT NOT NULL,
+    device_info TEXT NOT NULL,
+    ip_address TEXT,
+    location_city TEXT,
+    status TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_login_history_user ON public.login_history(user_email);
+CREATE INDEX IF NOT EXISTS idx_login_history_created ON public.login_history(created_at DESC);
+
+-- 11. FRAUD BLOCKLIST TABLE (Blacklisted Phones, Emails, Pincodes & IPs)
+CREATE TABLE IF NOT EXISTS public.fraud_blocklist (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    type TEXT NOT NULL CHECK (type IN ('PHONE', 'EMAIL', 'IP', 'PINCODE')),
+    value TEXT NOT NULL,
+    reason TEXT,
+    added_by TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    UNIQUE(type, value)
+);
+
+CREATE INDEX IF NOT EXISTS idx_fraud_blocklist_type_val ON public.fraud_blocklist(type, value);
+
+-- 12. ENABLE ROW LEVEL SECURITY (RLS)
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.product_variants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
@@ -148,6 +194,9 @@ ALTER TABLE public.coupons ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.hero_slides ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.returns_exchanges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fraud_blocklist ENABLE ROW LEVEL SECURITY;
 
 -- 9. RLS POLICIES (Safe for re-running)
 
@@ -229,6 +278,27 @@ CREATE POLICY "Allow public read on site_settings"
 DROP POLICY IF EXISTS "Allow all manage site_settings" ON public.site_settings;
 CREATE POLICY "Allow all manage site_settings" 
     ON public.site_settings FOR ALL 
+    USING (true)
+    WITH CHECK (true);
+
+-- Audit Logs Policies: Admins can record and read audit trail
+DROP POLICY IF EXISTS "Allow manage audit_logs" ON public.audit_logs;
+CREATE POLICY "Allow manage audit_logs" 
+    ON public.audit_logs FOR ALL 
+    USING (true)
+    WITH CHECK (true);
+
+-- Login History Policies: Admins can log and inspect session history
+DROP POLICY IF EXISTS "Allow manage login_history" ON public.login_history;
+CREATE POLICY "Allow manage login_history" 
+    ON public.login_history FOR ALL 
+    USING (true)
+    WITH CHECK (true);
+
+-- Fraud Blocklist Policies: Admins can manage fraud blocklist
+DROP POLICY IF EXISTS "Allow manage fraud_blocklist" ON public.fraud_blocklist;
+CREATE POLICY "Allow manage fraud_blocklist" 
+    ON public.fraud_blocklist FOR ALL 
     USING (true)
     WITH CHECK (true);
 

@@ -1002,3 +1002,46 @@ export async function saveFooterContentToSupabase(content: FooterContent): Promi
     return false;
   }
 }
+
+/**
+ * Fetch recent audit logs from Supabase
+ */
+export async function getAuditLogsFromSupabase(limit = 100): Promise<unknown[]> {
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from('audit_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      console.warn('[Supabase] Audit logs query error:', error.message);
+      return [];
+    }
+    return data || [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Fetch fraud blocklist entries from Supabase
+ */
+export async function getFraudBlocklistFromSupabase(): Promise<unknown[]> {
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from('fraud_blocklist')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.warn('[Supabase] Fraud blocklist query error:', error.message);
+      return [];
+    }
+    return data || [];
+  } catch {
+    return [];
+  }
+}

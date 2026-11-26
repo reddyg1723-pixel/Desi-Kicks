@@ -29,7 +29,7 @@ export interface AdminAuditLog {
   details?: Record<string, unknown>;
   ipAddress?: string;
   deviceAgent?: string;
-  status: 'SUCCESS' | 'WARNING' | 'FAILED';
+  status?: 'SUCCESS' | 'WARNING' | 'FAILED';
 }
 
 export interface LoginSecuritySession {

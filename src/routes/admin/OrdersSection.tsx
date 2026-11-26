@@ -3,6 +3,7 @@ import { Icon } from '../../components/ui/Icon';
 import type { Order, OrderStatus, OrderItem, ShippingLabelData } from '../../types/order';
 import { ShippingLabelModal } from './ShippingLabelModal';
 import { DeclineOrderModal } from './DeclineOrderModal';
+import { logAdminActivity } from '../../lib/securityService';
 
 interface OrdersSectionProps {
   orders: Order[];
@@ -69,6 +70,18 @@ export function OrdersSection({
     const shippingLabel = generateShippingLabel(ord);
 
     onUpdateStatus(ord.id, 'SHIPPED', { shippingLabel });
+    logAdminActivity({
+      actorEmail: 'admin@craftyoursole.in',
+      actionType: 'ORDER_ACTION',
+      entityType: 'order',
+      entityId: ord.orderNumber,
+      actionSummary: `Accepted Order #${ord.orderNumber}: Transitioned to SHIPPED & generated carrier label (${shippingLabel.awbNumber})`,
+      details: {
+        awb: shippingLabel.awbNumber,
+        courier: shippingLabel.courierName,
+        total: ord.totalAmount,
+      },
+    });
     setSelectedLabelOrder({
       ...ord,
       orderStatus: 'SHIPPED',
@@ -80,6 +93,15 @@ export function OrdersSection({
   // Decline incoming order -> transitions to CANCELLED
   const handleConfirmDecline = (orderId: string, reason: string) => {
     onUpdateStatus(orderId, 'CANCELLED', { cancellationReason: reason });
+    logAdminActivity({
+      actorEmail: 'admin@craftyoursole.in',
+      actionType: 'ORDER_ACTION',
+      entityType: 'order',
+      entityId: decliningOrder?.orderNumber,
+      actionSummary: `Declined Order #${decliningOrder?.orderNumber}: Transitioned to CANCELLED (Reason: ${reason})`,
+      details: { reason, orderNumber: decliningOrder?.orderNumber },
+      status: 'WARNING',
+    });
     showToast(`Order #${decliningOrder?.orderNumber} declined and cancelled.`);
     setDecliningOrder(null);
   };
