@@ -62,16 +62,14 @@ export function AdminHeader({
           <button
             onClick={onToggleMaintenanceMode}
             title={maintenanceMode ? 'Storefront is currently locked in Maintenance Mode' : 'Storefront is Live'}
-            className={`hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-full border text-xs font-bold transition cursor-pointer ${
-              maintenanceMode
-                ? 'bg-amber-50 border-amber-300 text-amber-800'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-            }`}
+            className={`hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-full border text-xs font-bold transition cursor-pointer ${maintenanceMode
+              ? 'bg-amber-50 border-amber-300 text-amber-800'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              }`}
           >
             <span
-              className={`w-2 h-2 rounded-full ${
-                maintenanceMode ? 'bg-amber-500 animate-bounce' : 'bg-emerald-500 animate-pulse'
-              }`}
+              className={`w-2 h-2 rounded-full ${maintenanceMode ? 'bg-amber-500 animate-bounce' : 'bg-emerald-500 animate-pulse'
+                }`}
             />
             <span>{maintenanceMode ? 'Maintenance Mode ON' : 'Storefront Live'}</span>
           </button>
