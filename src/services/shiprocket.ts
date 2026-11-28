@@ -135,7 +135,7 @@ export async function createShiprocketOrder(
   const payload = {
     order_id: params.orderNumber,
     order_date: formattedDate,
-    pickup_location: params.pickupLocation || 'Primary Warehouse',
+    pickup_location: params.pickupLocation || import.meta.env.VITE_SHIPROCKET_PICKUP_LOCATION || 'lohith kumar shoe mart',
     billing_customer_name: firstName,
     billing_last_name: lastName,
     billing_address: params.customer.street,
