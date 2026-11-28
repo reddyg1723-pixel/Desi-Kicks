@@ -108,7 +108,22 @@ export async function createShiprocketOrder(
   const token = await getShiprocketToken();
 
   // If no credentials or mock mode, generate realistic simulation
+  // If no credentials or auth failed
   if (!token) {
+    const rawEmail = import.meta.env.VITE_SHIPROCKET_EMAIL;
+    const rawPassword = import.meta.env.VITE_SHIPROCKET_PASSWORD;
+    const hasConfig = Boolean((rawEmail || '').trim() && (rawPassword || '').trim());
+
+    if (hasConfig) {
+      console.error('[Shiprocket] Credentials configured but failed to retrieve token.');
+      return {
+        success: false,
+        isMock: false,
+        orderId: `SR-ORD-${params.orderNumber}`,
+        message: 'Could not authenticate with Shiprocket API. Please ensure dev server is running and credentials are valid.',
+      };
+    }
+
     const mockAwb = `SR${Math.floor(1000000000 + Math.random() * 9000000000)}`;
     return {
       success: true,
@@ -157,7 +172,7 @@ export async function createShiprocketOrder(
       tax: 0,
       hsn: 6404, // Indian GST HSN for Footwear
     })),
-    payment_method: params.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
+    payment_method: (params.paymentMethod || '').toUpperCase() === 'COD' ? 'COD' : 'Prepaid',
     sub_total: params.totalAmount,
     length: 30, // Footwear standard packaging dimensions in cm
     breadth: 20,

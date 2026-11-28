@@ -95,6 +95,9 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
     courierName?: string;
     trackingUrl?: string;
     isMock?: boolean;
+    success?: boolean;
+    message?: string;
+    orderId?: number | string;
   } | null>(null);
 
   // Shipping Address Form state pre-filled from storage or auth
@@ -380,6 +383,9 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       courierName: srResult.courierName,
       trackingUrl: srResult.trackingUrl,
       isMock: srResult.isMock,
+      success: srResult.success,
+      message: srResult.message,
+      orderId: srResult.orderId,
     });
     setPlacedOrderNumber(newOrder.orderNumber);
     setOrderPlaced(true);
@@ -454,8 +460,12 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-gray-500 font-medium">Status:</span>
-                    {
-                      shiprocketInfo.isMock ? (
+                  {
+                      !shiprocketInfo.success && !shiprocketInfo.isMock ? (
+                        <span className="text-[11px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded border border-red-200">
+                          {shiprocketInfo.message || 'Dispatch Pending'}
+                        </span>
+                      ) : shiprocketInfo.isMock ? (
                         <span className="text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
                           Simulation Mode (Test Order)
                         </span>
@@ -465,7 +475,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                         </span>
                       ) : (
                         <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                          Order Synced to Shiprocket ✓ (Awaiting Dispatch)
+                          Order Synced to Shiprocket ✓ (Click 'Ship Now' in Dashboard)
                         </span>
                       )
                     }
@@ -475,17 +485,17 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
           </div>
 
           <div className="space-y-3">
-              { shiprocketInfo?.awbCode && !shiprocketInfo.isMock ? (
-                <a
-                  href={`https://shiprocket.co/tracking/${shiprocketInfo.awbCode}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Icon name="truck" className="w-4 h-4" />
-                  <span>Track AWB on Shiprocket ↗</span>
-                </a>
-              ): shiprocketInfo && !shiprocketInfo.isMock ? (
+            {shiprocketInfo?.awbCode && !shiprocketInfo.isMock ? (
+              <a
+                href={`https://shiprocket.co/tracking/${shiprocketInfo.awbCode}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Icon name="truck" className="w-4 h-4" />
+                <span>Track AWB on Shiprocket ↗</span>
+              </a>
+            ) : shiprocketInfo && !shiprocketInfo.isMock ? (
               <a
                 href="https://app.shiprocket.in/orders"
                 target="_blank"
@@ -720,8 +730,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
               <button
                 onClick={() => setAddCareKit(!addCareKit)}
                 className={`text-xs font-bold px-4 py-2 rounded-xl transition-all cursor-pointer shrink-0 ${addCareKit
-                    ? 'bg-green-600 text-white shadow-xs'
-                    : 'bg-primary/10 text-primary hover:bg-primary hover:text-white border border-primary/20'
+                  ? 'bg-green-600 text-white shadow-xs'
+                  : 'bg-primary/10 text-primary hover:bg-primary hover:text-white border border-primary/20'
                   }`}
               >
                 {addCareKit ? '✓ Added' : '+ Add ₹299'}
@@ -1179,8 +1189,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                   type="button"
                   onClick={() => setSelectedPayment('upi')}
                   className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${selectedPayment === 'upi'
-                      ? 'border-primary bg-primary/5 text-primary font-bold shadow-xs'
-                      : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                    ? 'border-primary bg-primary/5 text-primary font-bold shadow-xs'
+                    : 'border-gray-200 text-gray-700 hover:bg-gray-50'
                     }`}
                 >
                   <span className="text-xs block font-bold">UPI</span>
@@ -1191,8 +1201,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                   type="button"
                   onClick={() => setSelectedPayment('cod')}
                   className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${selectedPayment === 'cod'
-                      ? 'border-primary bg-primary/5 text-primary font-bold shadow-xs'
-                      : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                    ? 'border-primary bg-primary/5 text-primary font-bold shadow-xs'
+                    : 'border-gray-200 text-gray-700 hover:bg-gray-50'
                     }`}
                 >
                   <span className="text-xs block font-bold">COD</span>
@@ -1203,8 +1213,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                   type="button"
                   onClick={() => setSelectedPayment('card')}
                   className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${selectedPayment === 'card'
-                      ? 'border-primary bg-primary/5 text-primary font-bold shadow-xs'
-                      : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                    ? 'border-primary bg-primary/5 text-primary font-bold shadow-xs'
+                    : 'border-gray-200 text-gray-700 hover:bg-gray-50'
                     }`}
                 >
                   <span className="text-xs block font-bold">Card</span>
