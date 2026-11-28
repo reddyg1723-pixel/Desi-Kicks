@@ -437,8 +437,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                 {selectedPayment === 'upi'
                   ? 'UPI (Google Pay/PhonePe)'
                   : selectedPayment === 'cod'
-                  ? 'Cash on Delivery (COD)'
-                  : 'Credit / Debit Card'}
+                    ? 'Cash on Delivery (COD)'
+                    : 'Credit / Debit Card'}
               </span>
             </div>
 
@@ -454,32 +454,38 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-gray-500 font-medium">Status:</span>
-                  {shiprocketInfo.awbCode ? (
-                    <span className="font-mono font-bold text-primary bg-white px-2 py-0.5 rounded border border-orange-200 shadow-2xs">
-                      AWB: {shiprocketInfo.awbCode}
-                    </span>
-                  ) : (
-                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                      Order Synced to Shiprocket ✓
-                    </span>
-                  )}
+                    {
+                      shiprocketInfo.isMock ? (
+                        <span className="text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                          Simulation Mode (Test Order)
+                        </span>
+                      ) : shiprocketInfo.awbCode ? (
+                        <span className="font-mono font-bold text-primary bg-white px-2 py-0.5 rounded border border-orange-200 shadow-2xs">
+                          AWB: {shiprocketInfo.awbCode}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                          Order Synced to Shiprocket ✓ (Awaiting Dispatch)
+                        </span>
+                      )
+                    }
                 </div>
               </div>
             )}
           </div>
 
           <div className="space-y-3">
-            {shiprocketInfo?.awbCode ? (
-              <a
-                href={`https://shiprocket.co/tracking/${shiprocketInfo.awbCode}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Icon name="truck" className="w-4 h-4" />
-                <span>Track AWB on Shiprocket ↗</span>
-              </a>
-            ) : (
+              { shiprocketInfo?.awbCode && !shiprocketInfo.isMock ? (
+                <a
+                  href={`https://shiprocket.co/tracking/${shiprocketInfo.awbCode}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Icon name="truck" className="w-4 h-4" />
+                  <span>Track AWB on Shiprocket ↗</span>
+                </a>
+              ): shiprocketInfo && !shiprocketInfo.isMock ? (
               <a
                 href="https://app.shiprocket.in/orders"
                 target="_blank"
@@ -489,7 +495,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                 <Icon name="truck" className="w-4 h-4" />
                 <span>View Order in Shiprocket Dashboard ↗</span>
               </a>
-            )}
+            ) : null}
             <button
               onClick={handleViewOrders}
               className="w-full bg-primary hover:bg-[#8A2600] text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors shadow-md cursor-pointer"
@@ -713,11 +719,10 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
               </div>
               <button
                 onClick={() => setAddCareKit(!addCareKit)}
-                className={`text-xs font-bold px-4 py-2 rounded-xl transition-all cursor-pointer shrink-0 ${
-                  addCareKit
+                className={`text-xs font-bold px-4 py-2 rounded-xl transition-all cursor-pointer shrink-0 ${addCareKit
                     ? 'bg-green-600 text-white shadow-xs'
                     : 'bg-primary/10 text-primary hover:bg-primary hover:text-white border border-primary/20'
-                }`}
+                  }`}
               >
                 {addCareKit ? '✓ Added' : '+ Add ₹299'}
               </button>
@@ -996,9 +1001,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                         setAddressErrors({ ...addressErrors, fullName: '' });
                       }
                     }}
-                    className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${
-                      addressErrors.fullName ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
-                    }`}
+                    className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${addressErrors.fullName ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
+                      }`}
                   />
                   {addressErrors.fullName && (
                     <span className="text-[10px] text-red-500 mt-0.5 block font-semibold">
@@ -1028,9 +1032,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                           setAddressErrors({ ...addressErrors, phone: '' });
                         }
                       }}
-                      className={`w-full bg-gray-50 border rounded-xl pl-11 pr-3 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${
-                        addressErrors.phone ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
-                      }`}
+                      className={`w-full bg-gray-50 border rounded-xl pl-11 pr-3 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${addressErrors.phone ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
+                        }`}
                     />
                   </div>
                   {addressErrors.phone && (
@@ -1055,9 +1058,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                         setAddressErrors({ ...addressErrors, email: '' });
                       }
                     }}
-                    className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${
-                      addressErrors.email ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
-                    }`}
+                    className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${addressErrors.email ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
+                      }`}
                   />
                   {addressErrors.email && (
                     <span className="text-[10px] text-red-500 mt-0.5 block font-semibold">
@@ -1081,9 +1083,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                         setAddressErrors({ ...addressErrors, street: '' });
                       }
                     }}
-                    className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${
-                      addressErrors.street ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
-                    }`}
+                    className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${addressErrors.street ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
+                      }`}
                   />
                   {addressErrors.street && (
                     <span className="text-[10px] text-red-500 mt-0.5 block font-semibold">
@@ -1105,9 +1106,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                         setAddressErrors({ ...addressErrors, city: '' });
                       }
                     }}
-                    className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${
-                      addressErrors.city ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
-                    }`}
+                    className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${addressErrors.city ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
+                      }`}
                   />
                   {addressErrors.city && (
                     <span className="text-[10px] text-red-500 mt-0.5 block font-semibold">
@@ -1129,9 +1129,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                         setAddressErrors({ ...addressErrors, state: '' });
                       }
                     }}
-                    className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${
-                      addressErrors.state ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
-                    }`}
+                    className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${addressErrors.state ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
+                      }`}
                   />
                   {addressErrors.state && (
                     <span className="text-[10px] text-red-500 mt-0.5 block font-semibold">
@@ -1157,9 +1156,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                         setAddressErrors({ ...addressErrors, pincode: '' });
                       }
                     }}
-                    className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${
-                      addressErrors.pincode ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
-                    }`}
+                    className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2 text-xs text-gray-900 focus:outline-none focus:border-primary ${addressErrors.pincode ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
+                      }`}
                   />
                   {addressErrors.pincode && (
                     <span className="text-[10px] text-red-500 mt-0.5 block font-semibold">
@@ -1180,11 +1178,10 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                 <button
                   type="button"
                   onClick={() => setSelectedPayment('upi')}
-                  className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
-                    selectedPayment === 'upi'
+                  className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${selectedPayment === 'upi'
                       ? 'border-primary bg-primary/5 text-primary font-bold shadow-xs'
                       : 'border-gray-200 text-gray-700 hover:bg-gray-50'
-                  }`}
+                    }`}
                 >
                   <span className="text-xs block font-bold">UPI</span>
                   <span className="text-[10px] text-gray-500 block">GPay / PhonePe</span>
@@ -1193,11 +1190,10 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                 <button
                   type="button"
                   onClick={() => setSelectedPayment('cod')}
-                  className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
-                    selectedPayment === 'cod'
+                  className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${selectedPayment === 'cod'
                       ? 'border-primary bg-primary/5 text-primary font-bold shadow-xs'
                       : 'border-gray-200 text-gray-700 hover:bg-gray-50'
-                  }`}
+                    }`}
                 >
                   <span className="text-xs block font-bold">COD</span>
                   <span className="text-[10px] text-gray-500 block">Cash on Delivery</span>
@@ -1206,11 +1202,10 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                 <button
                   type="button"
                   onClick={() => setSelectedPayment('card')}
-                  className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
-                    selectedPayment === 'card'
+                  className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${selectedPayment === 'card'
                       ? 'border-primary bg-primary/5 text-primary font-bold shadow-xs'
                       : 'border-gray-200 text-gray-700 hover:bg-gray-50'
-                  }`}
+                    }`}
                 >
                   <span className="text-xs block font-bold">Card</span>
                   <span className="text-[10px] text-gray-500 block">Debit / Credit</span>

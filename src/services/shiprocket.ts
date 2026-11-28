@@ -52,8 +52,10 @@ const API_BASE = '/api/shiprocket';
  * Retrieve cached or fresh Shiprocket JWT Token
  */
 export async function getShiprocketToken(): Promise<string | null> {
-  const email = import.meta.env.VITE_SHIPROCKET_EMAIL;
-  const password = import.meta.env.VITE_SHIPROCKET_PASSWORD;
+  const rawEmail = import.meta.env.VITE_SHIPROCKET_EMAIL;
+  const rawPassword = import.meta.env.VITE_SHIPROCKET_PASSWORD;
+  const email = (rawEmail || '').replace(/^["']|["']$/g, '').trim();
+  const password = (rawPassword || '').replace(/^["']|["']$/g, '').trim();
 
   if (!email || !password) {
     console.warn('[Shiprocket] Missing credentials in .env. Running in simulation mode.');
@@ -115,8 +117,8 @@ export async function createShiprocketOrder(
       shipmentId: `SHIP-${Date.now().toString().slice(-6)}`,
       awbCode: mockAwb,
       courierName: 'BlueDart Express (Simulated)',
-      trackingUrl: `https://shiprocket.co/tracking/${mockAwb}`,
-      message: 'Simulated Shiprocket order created successfully (Add credentials to .env for live dispatch)',
+      trackingUrl: '',
+      message: 'Simulated Shiprocket order created successfully (Testing Mode)',
     };
   }
 
