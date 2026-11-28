@@ -44,7 +44,7 @@ function ScrollAndHashRedirectHandler() {
   const location = useLocation();
 
   useEffect(() => {
-    // Backward compatibility for legacy hash links: /#profile and /#cart
+    // Backward compatibility for legacy hash links: /#profile, /#cart
     if (window.location.hash === '#profile') {
       navigate('/profile', { replace: true });
     } else if (window.location.hash === '#cart') {
@@ -116,69 +116,69 @@ function App() {
           <ProductProvider>
             <HeroProvider>
               <OrderProvider>
-              <CartProvider>
-                <WishlistProvider>
-                  <ProductModalProvider>
-                  <ScrollAndHashRedirectHandler />
-                <Routes>
-                  {/* Admin Operations Portal (Code-Split with Nested Sub-Routes) */}
-                  <Route
-                    path="/admin/*"
-                    element={
-                      <Suspense
-                        fallback={
-                          <div className="min-h-screen flex items-center justify-center bg-gray-50">
-                            <div className="flex flex-col items-center gap-3">
-                              <div className="w-10 h-10 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" />
-                              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                                Loading Admin Operations...
-                              </p>
-                            </div>
-                          </div>
-                        }
-                      >
-                        <AdminPage />
-                      </Suspense>
-                    }
-                  />
+                <CartProvider>
+                  <WishlistProvider>
+                    <ProductModalProvider>
+                      <ScrollAndHashRedirectHandler />
+                      <Routes>
+                        {/* Admin Operations Portal (Code-Split with Nested Sub-Routes) */}
+                        <Route
+                          path="/admin/*"
+                          element={
+                            <Suspense
+                              fallback={
+                                <div className="min-h-screen flex items-center justify-center bg-gray-50">
+                                  <div className="flex flex-col items-center gap-3">
+                                    <div className="w-10 h-10 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" />
+                                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                                      Loading Admin Operations...
+                                    </p>
+                                  </div>
+                                </div>
+                              }
+                            >
+                              <AdminPage />
+                            </Suspense>
+                          }
+                        />
 
-                  {/* Customer Storefront Routes */}
-                  <Route
-                    path="/*"
-                    element={
-                      <CustomerLayout>
-                        <Routes>
-                          <Route path="/" element={<LandingPage />} />
-                          <Route path="/collections" element={<CollectionsPage />} />
-                          <Route path="/collections/:slug" element={<CollectionsPage />} />
-                          <Route path="/products/:slug" element={<ProductDetailPage />} />
-                          <Route path="/product/:slug" element={<ProductDetailPage />} />
-                          <Route path="/about" element={<AboutPage />} />
-                          <Route path="/size-guide" element={<SizeGuidePage />} />
-                          <Route path="/shipping-policy" element={<ShippingPolicyPage />} />
-                          <Route path="/returns-exchange" element={<ReturnsExchangePage />} />
-                          <Route path="/authenticity" element={<AuthenticityPage />} />
-                          <Route path="/contact" element={<ContactPage />} />
-                          <Route path="/track-order" element={<TrackOrderPage />} />
-                          <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
-                          <Route path="/terms" element={<TermsPage />} />
-                          <Route path="/profile" element={<ProfilePage />} />
-                          <Route path="/login" element={<LoginPage />} />
-                          <Route path="/signin" element={<LoginPage />} />
-                          <Route path="/cart" element={<CartPage />} />
-                          <Route path="*" element={<NotFoundPage />} />
-                        </Routes>
-                      </CustomerLayout>
-                    }
-                  />
-                </Routes>
-                <ProductDetailModal />
-              </ProductModalProvider>
-            </WishlistProvider>
-          </CartProvider>
-          </OrderProvider>
-          </HeroProvider>
-        </ProductProvider>
+                        {/* Customer Storefront Routes */}
+                        <Route
+                          path="/*"
+                          element={
+                            <CustomerLayout>
+                              <Routes>
+                                <Route path="/" element={<LandingPage />} />
+                                <Route path="/collections" element={<CollectionsPage />} />
+                                <Route path="/collections/:slug" element={<CollectionsPage />} />
+                                <Route path="/products/:slug" element={<ProductDetailPage />} />
+                                <Route path="/product/:slug" element={<ProductDetailPage />} />
+                                <Route path="/about" element={<AboutPage />} />
+                                <Route path="/size-guide" element={<SizeGuidePage />} />
+                                <Route path="/shipping-policy" element={<ShippingPolicyPage />} />
+                                <Route path="/returns-exchange" element={<ReturnsExchangePage />} />
+                                <Route path="/authenticity" element={<AuthenticityPage />} />
+                                <Route path="/contact" element={<ContactPage />} />
+                                <Route path="/track-order" element={<TrackOrderPage />} />
+                                <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+                                <Route path="/terms" element={<TermsPage />} />
+                                <Route path="/profile" element={<ProfilePage />} />
+                                <Route path="/login" element={<LoginPage />} />
+                                <Route path="/signin" element={<LoginPage />} />
+                                <Route path="/cart" element={<CartPage />} />
+                                <Route path="*" element={<NotFoundPage />} />
+                              </Routes>
+                            </CustomerLayout>
+                          }
+                        />
+                      </Routes>
+                      <ProductDetailModal />
+                    </ProductModalProvider>
+                  </WishlistProvider>
+                </CartProvider>
+              </OrderProvider>
+            </HeroProvider>
+          </ProductProvider>
         </FooterProvider>
       </AuthProvider>
     </BrowserRouter>
