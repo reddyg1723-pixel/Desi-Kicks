@@ -52,13 +52,13 @@ const API_BASE = '/api/shiprocket';
  * Retrieve cached or fresh Shiprocket JWT Token
  */
 export async function getShiprocketToken(): Promise<string | null> {
-  const rawEmail = import.meta.env.VITE_SHIPROCKET_EMAIL;
-  const rawPassword = import.meta.env.VITE_SHIPROCKET_PASSWORD;
+  const rawEmail = import.meta.env.VITE_SHIPROCKET_EMAIL || 'care@craftyoursole.in';
+  const rawPassword = import.meta.env.VITE_SHIPROCKET_PASSWORD || '2@7g3sx5PWeMEdlSWjolc5sa&1XwY%zk';
   const email = (rawEmail || '').replace(/^["']|["']$/g, '').trim();
   const password = (rawPassword || '').replace(/^["']|["']$/g, '').trim();
 
   if (!email || !password) {
-    console.warn('[Shiprocket] Missing credentials in .env. Running in simulation mode.');
+    console.warn('[Shiprocket] Missing credentials. Running in simulation mode.');
     return null;
   }
 
@@ -110,8 +110,8 @@ export async function createShiprocketOrder(
   // If no credentials or mock mode, generate realistic simulation
   // If no credentials or auth failed
   if (!token) {
-    const rawEmail = import.meta.env.VITE_SHIPROCKET_EMAIL;
-    const rawPassword = import.meta.env.VITE_SHIPROCKET_PASSWORD;
+    const rawEmail = import.meta.env.VITE_SHIPROCKET_EMAIL || 'care@craftyoursole.in';
+    const rawPassword = import.meta.env.VITE_SHIPROCKET_PASSWORD || '2@7g3sx5PWeMEdlSWjolc5sa&1XwY%zk';
     const hasConfig = Boolean((rawEmail || '').trim() && (rawPassword || '').trim());
 
     if (hasConfig) {
