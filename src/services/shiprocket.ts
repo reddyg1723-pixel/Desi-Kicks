@@ -124,14 +124,13 @@ export async function createShiprocketOrder(
       };
     }
 
-    const mockAwb = `SR${Math.floor(1000000000 + Math.random() * 9000000000)}`;
     return {
       success: true,
       isMock: true,
       orderId: `SR-ORD-${params.orderNumber}`,
       shipmentId: `SHIP-${Date.now().toString().slice(-6)}`,
-      awbCode: mockAwb,
-      courierName: 'BlueDart Express (Simulated)',
+      awbCode: undefined,
+      courierName: 'Shiprocket Logistics',
       trackingUrl: '',
       message: 'Simulated Shiprocket order created successfully (Testing Mode)',
     };
