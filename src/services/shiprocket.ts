@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 /**
  * Shiprocket API Service for Desi-Kicks
  * Handles authentication, automated order dispatch, and live courier tracking.
@@ -8,7 +10,7 @@ export interface ShiprocketOrderItem {
   sku: string;
   units: number;
   selling_price: number;
-  discount?: number;
+  discount?: number | undefined;
 }
 
 export interface CustomerAddress {
@@ -19,7 +21,7 @@ export interface CustomerAddress {
   city: string;
   state: string;
   pincode: string;
-  country?: string;
+  country?: string | undefined;
 }
 
 export interface CreateOrderParams {
@@ -28,18 +30,45 @@ export interface CreateOrderParams {
   customer: CustomerAddress;
   paymentMethod: 'UPI' | 'Card' | 'NetBanking' | 'COD';
   totalAmount: number;
-  pickupLocation?: string;
+  pickupLocation?: string | undefined;
 }
 
 export interface ShiprocketOrderResponse {
   success: boolean;
-  orderId?: number | string;
-  shipmentId?: number | string;
-  awbCode?: string;
-  courierName?: string;
+  orderId?: number | string | undefined;
+  shipmentId?: number | string | undefined;
+  awbCode?: string | undefined;
+  courierName?: string | undefined;
+  trackingUrl?: string | undefined;
+  message?: string | undefined;
+  isMock?: boolean | undefined;
+}
+
+export interface ShiprocketTrackingResponse {
+  success?: boolean;
   trackingUrl?: string;
-  message?: string;
-  isMock?: boolean;
+  currentStatus?: string;
+  courier?: string;
+  [key: string]: unknown;
+}
+
+interface ShiprocketEnv {
+  VITE_SHIPROCKET_EMAIL?: string;
+  VITE_SHIPROCKET_PASSWORD?: string;
+  VITE_SHIPROCKET_PICKUP_LOCATION?: string;
+  [key: string]: string | undefined;
+}
+
+/**
+ * Safe accessor for environment variables that works across all
+ * bundler, standalone, and IDE TypeScript language server contexts.
+ */
+function getEnv(): ShiprocketEnv {
+  try {
+    return ((import.meta as unknown as { env?: ShiprocketEnv }).env || {}) as ShiprocketEnv;
+  } catch {
+    return {};
+  }
 }
 
 const TOKEN_STORAGE_KEY = 'desi_kicks_shiprocket_token';
@@ -52,8 +81,9 @@ const API_BASE = '/api/shiprocket';
  * Retrieve cached or fresh Shiprocket JWT Token
  */
 export async function getShiprocketToken(): Promise<string | null> {
-  const rawEmail = import.meta.env.VITE_SHIPROCKET_EMAIL || 'care@craftyoursole.in';
-  const rawPassword = import.meta.env.VITE_SHIPROCKET_PASSWORD || '2@7g3sx5PWeMEdlSWjolc5sa&1XwY%zk';
+  const env = getEnv();
+  const rawEmail = env.VITE_SHIPROCKET_EMAIL || 'care@craftyoursole.in';
+  const rawPassword = env.VITE_SHIPROCKET_PASSWORD || '2@7g3sx5PWeMEdlSWjolc5sa&1XwY%zk';
   const email = (rawEmail || '').replace(/^["']|["']$/g, '').trim();
   const password = (rawPassword || '').replace(/^["']|["']$/g, '').trim();
 
@@ -110,8 +140,9 @@ export async function createShiprocketOrder(
   // If no credentials or mock mode, generate realistic simulation
   // If no credentials or auth failed
   if (!token) {
-    const rawEmail = import.meta.env.VITE_SHIPROCKET_EMAIL || 'care@craftyoursole.in';
-    const rawPassword = import.meta.env.VITE_SHIPROCKET_PASSWORD || '2@7g3sx5PWeMEdlSWjolc5sa&1XwY%zk';
+    const env = getEnv();
+    const rawEmail = env.VITE_SHIPROCKET_EMAIL || 'care@craftyoursole.in';
+    const rawPassword = env.VITE_SHIPROCKET_PASSWORD || '2@7g3sx5PWeMEdlSWjolc5sa&1XwY%zk';
     const hasConfig = Boolean((rawEmail || '').trim() && (rawPassword || '').trim());
 
     if (hasConfig) {
@@ -138,7 +169,7 @@ export async function createShiprocketOrder(
 
   // Format date: YYYY-MM-DD HH:mm
   const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
+  const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
   const formattedDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(
     now.getHours()
   )}:${pad(now.getMinutes())}`;
@@ -148,10 +179,11 @@ export async function createShiprocketOrder(
   const firstName = nameParts[0] || 'Customer';
   const lastName = nameParts.slice(1).join(' ') || 'Shopper';
 
+  const env = getEnv();
   const payload = {
     order_id: params.orderNumber,
     order_date: formattedDate,
-    pickup_location: params.pickupLocation || import.meta.env.VITE_SHIPROCKET_PICKUP_LOCATION || 'lohith kumar shoe mart',
+    pickup_location: params.pickupLocation || env.VITE_SHIPROCKET_PICKUP_LOCATION || 'lohith kumar shoe mart',
     billing_customer_name: firstName,
     billing_last_name: lastName,
     billing_address: params.customer.street,
@@ -250,7 +282,9 @@ export async function createShiprocketOrder(
 /**
  * Fetch Live Tracking Details
  */
-export async function trackShiprocketOrder(awbOrShipmentId: string) {
+export async function trackShiprocketOrder(
+  awbOrShipmentId: string
+): Promise<ShiprocketTrackingResponse | null> {
   const token = await getShiprocketToken();
   if (!token) {
     return {
