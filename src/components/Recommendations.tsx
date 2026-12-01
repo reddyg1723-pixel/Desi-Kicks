@@ -108,15 +108,8 @@ export function Recommendations() {
           {activeProducts.map((p) => (
             <ProductCard
               key={p.id}
-              id={p.id}
-              slug={p.slug}
-              name={p.name}
-              rating={p.rating}
-              price={`₹${p.price.toLocaleString('en-IN')}`}
-              originalPrice={`₹${p.originalPrice.toLocaleString('en-IN')}`}
-              tag={p.tag || p.category}
-              img={p.img}
-              stock={p.variants?.reduce((sum, v) => sum + v.stock, 0)}
+              product={p}
+              className="w-[200px] shrink-0 snap-start md:w-[240px]"
             />
           ))}
         </div>

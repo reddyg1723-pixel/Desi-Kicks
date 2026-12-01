@@ -371,20 +371,9 @@ export function CollectionsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8 md:gap-x-5">
               {displayProducts.map((p) => (
-                <ProductCard
-                  key={p.id}
-                  id={p.id}
-                  name={p.name}
-                  slug={p.slug}
-                  rating={p.rating}
-                  price={`₹${p.price.toLocaleString('en-IN')}`}
-                  originalPrice={`₹${p.originalPrice.toLocaleString('en-IN')}`}
-                  tag={p.tag}
-                  img={p.img}
-                  stock={p.variants?.reduce((sum, v) => sum + v.stock, 0)}
-                />
+                <ProductCard key={p.id} product={p} />
               ))}
             </div>
           </div>
