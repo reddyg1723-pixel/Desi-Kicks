@@ -260,6 +260,17 @@ Before launching the storefront to the public, the following 7 action items must
 
 ---
 
+### 4. Mock, Demo & Placeholder Data Removal
+> Full line-by-line inventory tracked in [`MOCK_DATA_AUDIT.md`](./MOCK_DATA_AUDIT.md).
+
+- [ ] Remove all fallback/placeholder catalog data (`FALLBACK_BEST_SELLERS`, `WOMEN_PLACEHOLDER_PRODUCTS`, `PRODUCT_CATALOG_DETAILS` fallbacks, `ALL_PRODUCTS` in `search.ts`, `MOCK_IDS`).
+- [ ] Remove demo orders (`INITIAL_ORDERS`, `resetOrders` / "Load Demo Orders"), sample reviews (`SAMPLE_PRODUCT_REVIEWS`), default coupons/returns (`DEFAULT_COUPONS`, `DEFAULT_RETURNS`, offline coupon fallback in `CartPage.tsx`), and static dashboard KPI delta (`DashboardSection.tsx`).
+- [ ] Remove security/auth demo fallbacks (`DEFAULT_AUDIT_LOGS`, `DEFAULT_LOGIN_HISTORY`, `'123456'` 2FA bypass, simulated IP/restore in `securityService.ts` / `SecuritySection.tsx`, `DEFAULT_BLOCKLIST`, hardcoded admin fallback credentials in `AdminPage.tsx`).
+- [ ] Remove Shiprocket simulation modes, fallback credentials in `shiprocket.ts`, fallback AWB/barcode simulation in `ShippingLabelModal.tsx`, and mock pincode ETA math in `ProductDetailPage.tsx`.
+- [ ] Separate/remove seed `INSERT` statements from production `supabase-schema.sql`.
+
+---
+
 ## 📊 Functional Requirements Traceability Matrix
 
 | Requirement ID | Description | Module / File | Current Status |
