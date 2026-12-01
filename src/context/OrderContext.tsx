@@ -6,6 +6,7 @@ import {
   updateOrderStatusInSupabase,
   getAllOrdersFromSupabase,
   getCustomerOrdersFromSupabase,
+  getCustomerOrdersByPhoneFromSupabase,
   isSupabaseConfigured,
 } from '../lib/supabase';
 
@@ -195,7 +196,7 @@ interface OrderContextType {
     }
   ) => void;
   getOrderById: (orderId: string) => Order | undefined;
-  syncCustomerOrders: (email: string) => Promise<void>;
+  syncCustomerOrders: (contact: { email?: string | null; phone?: string | null }) => Promise<void>;
   metrics: {
     totalRevenue: number;
     totalOrdersCount: number;
@@ -263,10 +264,12 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const syncCustomerOrders = useCallback(async (email: string) => {
-    if (!isSupabaseConfigured || !email) return;
+  const syncCustomerOrders = useCallback(async (contact: { email?: string | null; phone?: string | null }) => {
+    if (!isSupabaseConfigured || (!contact.email && !contact.phone)) return;
     try {
-      const remote = await getCustomerOrdersFromSupabase(email);
+      const remote = contact.email
+        ? await getCustomerOrdersFromSupabase(contact.email)
+        : await getCustomerOrdersByPhoneFromSupabase(contact.phone!);
       if (remote && remote.length > 0) {
         setOrders((prev) => {
           const remoteNumbers = new Set(remote.map((o) => o.orderNumber));

@@ -3,9 +3,12 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithPhoneNumber,
+  RecaptchaVerifier,
   signOut,
   onAuthStateChanged,
   type Auth,
+  type ConfirmationResult,
   type User,
 } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
@@ -72,6 +75,39 @@ export async function signInWithGoogle(): Promise<User | null> {
 }
 
 /**
+ * Phone sign-in, step 1: send a one-time SMS code.
+ * Firebase requires a reCAPTCHA check against SMS abuse; the invisible widget only shows a
+ * challenge when Firebase considers the request suspicious. `containerId` must be an element
+ * that stays mounted while the code is being sent.
+ */
+let recaptchaVerifier: RecaptchaVerifier | null = null;
+
+export function resetPhoneRecaptcha() {
+  recaptchaVerifier?.clear();
+  recaptchaVerifier = null;
+}
+
+export async function sendPhoneSignInCode(
+  phoneE164: string,
+  containerId: string
+): Promise<ConfirmationResult> {
+  if (!auth) {
+    throw new Error('Firebase Auth is not initialized. Please check your .env configuration.');
+  }
+  auth.useDeviceLanguage();
+  if (!recaptchaVerifier) {
+    recaptchaVerifier = new RecaptchaVerifier(auth, containerId, { size: 'invisible' });
+  }
+  try {
+    return await signInWithPhoneNumber(auth, phoneE164, recaptchaVerifier);
+  } catch (error) {
+    // A used/failed verifier can't be reused — start fresh on the next attempt.
+    resetPhoneRecaptcha();
+    throw error;
+  }
+}
+
+/**
  * Sign out of Firebase session
  */
 export async function logOut(): Promise<void> {
@@ -79,4 +115,4 @@ export async function logOut(): Promise<void> {
   await signOut(auth);
 }
 
-export { app, auth, db, storage, analytics, onAuthStateChanged, type User };
+export { app, auth, db, storage, analytics, onAuthStateChanged, type User, type ConfirmationResult };

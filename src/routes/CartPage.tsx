@@ -436,7 +436,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
     const saved = readSavedAddress();
     return {
       fullName: saved.fullName || currentUser?.displayName || '',
-      phone: saved.phone || '',
+      phone: saved.phone || currentUser?.phoneNumber?.replace(/\D/g, '').slice(-10) || '',
       email: saved.email || currentUser?.email || '',
       street: saved.street || '',
       city: saved.city || '',
@@ -963,7 +963,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                 ) : (
                   <p className="flex items-center gap-2 text-sm text-gray-600">
                     <Icon name="check" className="h-4 w-4 text-emerald-600" />
-                    Signed in as <span className="font-medium text-gray-900">{currentUser.displayName || currentUser.email}</span>
+                    Signed in as <span className="font-medium text-gray-900">{currentUser.displayName || currentUser.email || currentUser.phoneNumber}</span>
                   </p>
                 )}
 

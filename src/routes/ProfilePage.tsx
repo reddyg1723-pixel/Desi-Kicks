@@ -85,10 +85,10 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
 
   // Sync customer's past orders across devices from Supabase
   useEffect(() => {
-    if (currentUser?.email) {
-      syncCustomerOrders(currentUser.email);
+    if (currentUser?.email || currentUser?.phoneNumber) {
+      syncCustomerOrders({ email: currentUser.email, phone: currentUser.phoneNumber });
     }
-  }, [currentUser?.email, syncCustomerOrders]);
+  }, [currentUser?.email, currentUser?.phoneNumber, syncCustomerOrders]);
 
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -502,7 +502,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                       </h1>
                     </div>
                     <p className="text-xs md:text-sm text-gray-500 mt-1">
-                      {currentUser.email || 'Authenticated via Google'}
+                      {currentUser.email || currentUser.phoneNumber}
                     </p>
                     <div className="flex items-center gap-3 mt-2">
                       <span className="text-[11px] text-gray-400">

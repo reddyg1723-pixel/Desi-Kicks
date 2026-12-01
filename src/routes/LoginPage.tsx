@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { SeoHead } from '../components/SeoHead';
@@ -14,6 +14,10 @@ function safeRedirect(raw: string | null): string {
 /** Turn Firebase error codes into short, human messages. `null` = stay silent. */
 function friendlyAuthError(err: unknown): string | null {
   const code = (err as { code?: string } | null)?.code ?? '';
+  if (import.meta.env.DEV) {
+    const e = err as { message?: string; customData?: unknown } | null;
+    console.warn('[Auth] sign-in failed:', code, '|', e?.message, e?.customData ?? '');
+  }
   switch (code) {
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
@@ -24,11 +28,26 @@ function friendlyAuthError(err: unknown): string | null {
     case 'auth/network-request-failed':
       return 'No internet connection. Check your network and try again.';
     case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a moment and try again.';
+    case 'auth/quota-exceeded':
+      return 'Too many attempts. Please wait a few minutes and try again.';
+    case 'auth/invalid-phone-number':
+      return 'That mobile number doesn’t look right. Please check it.';
+    case 'auth/invalid-verification-code':
+      return 'That code isn’t right. Please check the SMS and try again.';
+    case 'auth/code-expired':
+    case 'auth/missing-verification-id':
+      return 'This code has expired. Tap “Resend code” to get a new one.';
+    case 'auth/captcha-check-failed':
+      return 'We couldn’t verify this request. Please refresh the page and try again.';
+    case 'auth/operation-not-allowed':
+      return 'Phone sign-in isn’t available right now. Please use Google or continue as guest.';
     default:
       return 'We couldn’t sign you in. Please try again.';
   }
 }
+
+const RESEND_SECONDS = 30;
+const RECAPTCHA_CONTAINER_ID = 'phone-signin-recaptcha';
 
 const PERKS: { icon: IconName; label: string }[] = [
   { icon: 'package', label: 'Track your orders' },
@@ -50,9 +69,24 @@ function GoogleMark() {
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { currentUser, loading, isFirebaseConfigured, signInWithGoogle } = useAuth();
+  const { currentUser, loading, isFirebaseConfigured, signInWithGoogle, sendPhoneCode, verifyPhoneCode } =
+    useAuth();
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  // Phone sign-in
+  const [phoneStep, setPhoneStep] = useState<'number' | 'code'>('number');
+  const [mobile, setMobile] = useState('');
+  const [code, setCode] = useState('');
+  const [isSendingCode, setIsSendingCode] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendIn]);
 
   const redirectTo = safeRedirect(new URLSearchParams(location.search).get('redirect'));
   const cameFromCheckout = redirectTo.startsWith('/cart');
@@ -73,6 +107,44 @@ export function LoginPage() {
       setIsSigningIn(false);
     }
   };
+
+  const isValidMobile = /^[6-9]\d{9}$/.test(mobile);
+  const formattedMobile = `+91 ${mobile.slice(0, 5)} ${mobile.slice(5)}`;
+
+  const handleSendCode = async () => {
+    if (!isValidMobile || isSendingCode) return;
+    try {
+      setIsSendingCode(true);
+      setAuthError(null);
+      await sendPhoneCode(mobile, RECAPTCHA_CONTAINER_ID);
+      setCode('');
+      setPhoneStep('code');
+      setResendIn(RESEND_SECONDS);
+    } catch (err: unknown) {
+      setAuthError(friendlyAuthError(err));
+    } finally {
+      setIsSendingCode(false);
+    }
+  };
+
+  const handleVerifyCode = async (value = code) => {
+    if (value.length !== 6 || isVerifying) return;
+    try {
+      setIsVerifying(true);
+      setAuthError(null);
+      await verifyPhoneCode(value);
+      navigate(redirectTo, { replace: true });
+    } catch (err: unknown) {
+      setAuthError(friendlyAuthError(err));
+      setCode('');
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  const spinner = (
+    <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+  );
 
   return (
     <div className="bg-white">
@@ -111,20 +183,67 @@ export function LoginPage() {
             <p className="mt-2 text-sm text-gray-500">
               {cameFromCheckout
                 ? 'We’ll fill in your details so checkout takes seconds.'
-                : 'Sign in or create an account in one tap.'}
+                : 'Sign in or create an account with your mobile number.'}
             </p>
 
             {loading ? (
               <div className="mt-8 flex h-12 items-center justify-center" role="status" aria-label="Checking sign-in">
                 <span className="h-5 w-5 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900" />
               </div>
-            ) : (
+            ) : phoneStep === 'number' ? (
               <>
+                {/* ---------- Phone: enter number ---------- */}
+                <form
+                  className="mt-8"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleSendCode();
+                  }}
+                >
+                  <label htmlFor="login-mobile" className="mb-1.5 block text-xs font-medium text-gray-700">
+                    Mobile number
+                  </label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-gray-500">
+                      +91
+                    </span>
+                    <input
+                      id="login-mobile"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      maxLength={10}
+                      placeholder="10-digit number"
+                      value={mobile}
+                      disabled={!isFirebaseConfigured}
+                      onChange={(e) => {
+                        setMobile(e.target.value.replace(/\D/g, ''));
+                        setAuthError(null);
+                      }}
+                      className="h-12 w-full rounded-xl border border-gray-300 bg-white pl-12 pr-3.5 text-base tracking-wide text-gray-900 placeholder:text-sm placeholder:tracking-normal placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900 disabled:bg-gray-50"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={!isValidMobile || isSendingCode || !isFirebaseConfigured}
+                    className="mt-3 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gray-900 text-sm font-semibold text-white transition-colors hover:bg-black disabled:cursor-not-allowed disabled:bg-gray-300"
+                  >
+                    {isSendingCode ? spinner : null}
+                    {isSendingCode ? 'Sending code…' : 'Get code'}
+                  </button>
+                </form>
+
+                <div className="my-5 flex items-center gap-3 text-xs text-gray-400">
+                  <span className="h-px flex-1 bg-gray-200" />
+                  or
+                  <span className="h-px flex-1 bg-gray-200" />
+                </div>
+
                 <button
                   type="button"
                   onClick={handleGoogleSignIn}
                   disabled={isSigningIn || !isFirebaseConfigured}
-                  className="mt-8 flex h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-900 transition-colors hover:border-gray-900 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-900 transition-colors hover:border-gray-900 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isSigningIn ? (
                     <span className="h-5 w-5 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900" />
@@ -133,38 +252,101 @@ export function LoginPage() {
                   )}
                   {isSigningIn ? 'Signing in…' : 'Continue with Google'}
                 </button>
-
-                {!isFirebaseConfigured && (
-                  <p className="mt-3 text-xs text-gray-500">
-                    Sign-in is temporarily unavailable. You can still shop and check out as a guest.
-                  </p>
-                )}
-                {authError && (
-                  <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
-                    {authError}
-                  </p>
-                )}
               </>
+            ) : (
+              /* ---------- Phone: enter code ---------- */
+              <form
+                className="mt-8"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleVerifyCode();
+                }}
+              >
+                <p className="text-sm text-gray-600">
+                  Enter the 6-digit code sent to{' '}
+                  <span className="font-semibold text-gray-900">{formattedMobile}</span>{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhoneStep('number');
+                      setAuthError(null);
+                    }}
+                    className="cursor-pointer font-medium text-gray-900 underline underline-offset-2"
+                  >
+                    Change
+                  </button>
+                </p>
+                <label htmlFor="login-otp" className="sr-only">6-digit code</label>
+                <input
+                  id="login-otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  autoFocus
+                  placeholder="••••••"
+                  value={code}
+                  onChange={(e) => {
+                    const value = e.target.value.replace(/\D/g, '').slice(0, 6);
+                    setCode(value);
+                    setAuthError(null);
+                    if (value.length === 6) handleVerifyCode(value); // auto-submit (also works with SMS autofill)
+                  }}
+                  className="mt-4 h-14 w-full rounded-xl border border-gray-300 bg-white text-center font-mono text-2xl tracking-[0.6em] text-gray-900 placeholder:text-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-900"
+                />
+                <button
+                  type="submit"
+                  disabled={code.length !== 6 || isVerifying}
+                  className="mt-3 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gray-900 text-sm font-semibold text-white transition-colors hover:bg-black disabled:cursor-not-allowed disabled:bg-gray-300"
+                >
+                  {isVerifying ? spinner : null}
+                  {isVerifying ? 'Verifying…' : 'Verify & continue'}
+                </button>
+                <p className="mt-4 text-center text-xs text-gray-500">
+                  {resendIn > 0 ? (
+                    <>Didn’t get it? Resend in {resendIn}s</>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleSendCode}
+                      disabled={isSendingCode}
+                      className="cursor-pointer font-medium text-gray-900 underline underline-offset-2 disabled:opacity-50"
+                    >
+                      {isSendingCode ? 'Sending…' : 'Resend code'}
+                    </button>
+                  )}
+                </p>
+              </form>
             )}
 
-            <ul className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-xs text-gray-600">
-              {PERKS.map((perk) => (
-                <li key={perk.label} className="flex items-center gap-1.5">
-                  <Icon name={perk.icon} className="h-3.5 w-3.5 text-gray-400" />
-                  {perk.label}
-                </li>
-              ))}
-            </ul>
+            {!isFirebaseConfigured && !loading && (
+              <p className="mt-3 text-xs text-gray-500">
+                Sign-in is temporarily unavailable. You can still shop and check out as a guest.
+              </p>
+            )}
+            {authError && (
+              <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                {authError}
+              </p>
+            )}
 
-            <div className="my-8 flex items-center gap-3 text-xs text-gray-400">
-              <span className="h-px flex-1 bg-gray-200" />
-              or
-              <span className="h-px flex-1 bg-gray-200" />
-            </div>
+            {/* Invisible reCAPTCHA required by Firebase phone auth — must stay mounted */}
+            <div id={RECAPTCHA_CONTAINER_ID} />
+
+            {phoneStep === 'number' && (
+              <ul className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-xs text-gray-600">
+                {PERKS.map((perk) => (
+                  <li key={perk.label} className="flex items-center gap-1.5">
+                    <Icon name={perk.icon} className="h-3.5 w-3.5 text-gray-400" />
+                    {perk.label}
+                  </li>
+                ))}
+              </ul>
+            )}
 
             <Link
               to={cameFromCheckout ? redirectTo : '/collections'}
-              className="flex h-12 w-full items-center justify-center rounded-xl bg-neutral-100 text-sm font-semibold text-gray-900 transition-colors hover:bg-neutral-200"
+              className="mt-8 block text-center text-sm font-medium text-gray-600 underline-offset-4 hover:text-gray-900 hover:underline"
             >
               {cameFromCheckout ? 'Check out as guest' : 'Continue as guest'}
             </Link>

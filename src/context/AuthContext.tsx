@@ -1,11 +1,13 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   auth,
   isFirebaseConfigured,
   signInWithGoogle as firebaseSignInWithGoogle,
+  sendPhoneSignInCode,
   logOut as firebaseLogOut,
   onAuthStateChanged,
+  type ConfirmationResult,
   type User,
 } from '../lib/firebase';
 
@@ -14,6 +16,10 @@ interface AuthContextType {
   loading: boolean;
   isFirebaseConfigured: boolean;
   signInWithGoogle: () => Promise<void>;
+  /** Sends an SMS code to a 10-digit Indian mobile number. `recaptchaContainerId` must stay mounted. */
+  sendPhoneCode: (mobile10: string, recaptchaContainerId: string) => Promise<void>;
+  /** Confirms the 6-digit SMS code and signs the user in. */
+  verifyPhoneCode: (code: string) => Promise<void>;
   logOut: () => Promise<void>;
 }
 
@@ -45,6 +51,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const phoneConfirmation = useRef<ConfirmationResult | null>(null);
+
+  const sendPhoneCode = async (mobile10: string, recaptchaContainerId: string) => {
+    phoneConfirmation.current = await sendPhoneSignInCode(`+91${mobile10}`, recaptchaContainerId);
+  };
+
+  const verifyPhoneCode = async (code: string) => {
+    if (!phoneConfirmation.current) {
+      throw Object.assign(new Error('No code was requested.'), { code: 'auth/missing-verification-id' });
+    }
+    await phoneConfirmation.current.confirm(code);
+    phoneConfirmation.current = null;
+  };
+
   const handleLogOut = async () => {
     try {
       await firebaseLogOut();
@@ -61,6 +81,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         isFirebaseConfigured,
         signInWithGoogle: handleSignInWithGoogle,
+        sendPhoneCode,
+        verifyPhoneCode,
         logOut: handleLogOut,
       }}
     >

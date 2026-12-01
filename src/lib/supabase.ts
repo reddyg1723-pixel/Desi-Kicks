@@ -630,6 +630,28 @@ export async function getCustomerOrdersFromSupabase(email: string): Promise<Orde
 }
 
 /**
+ * Fetch orders for a customer who signed in with a phone number (no email on the account).
+ * Orders store phones as "+91 9876543210", so match on the last 10 digits.
+ */
+export async function getCustomerOrdersByPhoneFromSupabase(phone: string): Promise<Order[]> {
+  const last10 = phone.replace(/\D/g, '').slice(-10);
+  if (!supabase || last10.length !== 10) return [];
+  try {
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*')
+      .ilike('customer_phone', `%${last10}`)
+      .order('created_at', { ascending: false });
+
+    if (error || !data) return [];
+    return data.map(mapRowToOrder);
+  } catch (err) {
+    console.warn('[Supabase] getCustomerOrdersByPhone exception:', err);
+    return [];
+  }
+}
+
+/**
  * Fetch all active coupons from Supabase
  */
 export async function getActiveCouponsFromSupabase(): Promise<
