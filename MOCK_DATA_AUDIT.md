@@ -78,6 +78,13 @@
   - `DEFAULT_COUPONS` (`FESTIVE20`, `DIWALI500`, `WELCOME10`, `SOLEFIRST`, `FESTIVE500`) used as initial state in Admin Coupons CMS.
   - Hardcoded `if/else` offline fallback coupon validation rules in `CartPage.tsx`.
 - **Removal plan:** Initialize `coupons` in `CouponsSection.tsx` as `[]` and validate coupons exclusively via Supabase (`validateCouponInSupabase`) without client-side hardcoded coupon rules.
+- **Status (2026-12-01):** ✅ Cart side done — `CartPage.tsx` no longer has default coupons or offline rules; coupons come only from Supabase and are re-validated when the bag total changes. ⏳ `DEFAULT_COUPONS` in `CouponsSection.tsx` and the seeded coupons in `supabase-schema.sql` remain.
+
+### 2.3a Cart & Checkout Simulations (removed)
+- **File:** `src/routes/CartPage.tsx`
+- **Status (2026-12-01):** ✅ Removed: fake SoleCoins wallet (1,250 balance / ₹250 off), ₹299 spray upsell that was charged but never added to the order, "pre-launch simulated preview" banner, hardcoded UK 5–11 size list (now uses the product's real sizes and stock), fixed "+3 days" delivery date, default order number `CYS-2026-9852`, Shiprocket simulation/admin-dashboard links shown to customers.
+- **Payment:** checkout now offers **Cash on Delivery only**. The previous UPI / card / net-banking UI (`src/components/checkout/PaymentMethodSelector.tsx`, now unused) was simulated: UPI ID "verification" was a timeout, card details were collected but never processed, the UPI QR pointed at an unverified VPA (`desikicks@okhdfcbank`), and non-COD orders were marked `PAID` without any payment. Re-enable online payments only through a real gateway (e.g. Razorpay) with server-side payment verification.
+- **Order numbers:** `OrderContext.createOrder` accepts the number sent to Shiprocket so both systems match; the year is no longer hardcoded.
 
 ### 2.4 `DEFAULT_RETURNS` (Size Exchange Queue)
 - **File:** `src/routes/admin/ReturnsSection.tsx` (lines 14–39, 42)

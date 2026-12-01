@@ -176,6 +176,8 @@ interface CreateOrderInput {
   shippingFee: number;
   totalAmount: number;
   paymentMethod: 'UPI' | 'Card' | 'NetBanking' | 'COD';
+  /** Pass the number already sent to the courier so both systems reference the same order. */
+  orderNumber?: string;
   awbCode?: string;
   courierName?: string;
   trackingUrl?: string;
@@ -282,7 +284,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     const newOrder: Order = {
       ...input,
       id: `ord-${Date.now()}`,
-      orderNumber: `CYS-2026-${randomSuffix}`,
+      orderNumber: input.orderNumber ?? `CYS-${new Date().getFullYear()}-${randomSuffix}`,
       paymentStatus: input.paymentMethod === 'COD' ? 'PENDING' : 'PAID',
       orderStatus: 'PENDING',
       createdAt: new Date().toISOString(),
