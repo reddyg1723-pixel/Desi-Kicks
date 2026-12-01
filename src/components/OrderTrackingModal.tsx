@@ -13,12 +13,14 @@ export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModa
 
   if (!isOpen || !order) return null;
 
-  const hasAwb = Boolean(order.awbCode && order.awbCode.trim() !== '' && !order.awbCode.startsWith('SR-'));
+  const hasAwb = Boolean(order.awbCode && order.awbCode.trim() !== '' && !order.awbCode.startsWith('SR-') && !order.awbCode.startsWith('NP-'));
   const awb = order.awbCode || '';
-  const courier = order.courierName || 'Shiprocket Logistics (BlueDart / Delhivery)';
-  const trackingUrl = hasAwb
-    ? `https://shiprocket.co/tracking/${awb}`
-    : `https://app.shiprocket.in/orders`;
+  const courier = order.courierName || 'NimbusPost Logistics (BlueDart / Delhivery)';
+  const trackingUrl =
+    order.trackingUrl ||
+    (hasAwb
+      ? `https://app.nimbuspost.com/track/${awb}`
+      : 'https://app.nimbuspost.com/orders');
 
   const handleCopyAwb = () => {
     if (navigator.clipboard && awb) {
@@ -37,7 +39,7 @@ export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModa
     return [
       {
         title: 'Order Confirmed',
-        desc: 'Payment verified & order registered in Shiprocket system',
+        desc: 'Payment verified & order registered in NimbusPost system',
         date: new Date(order.createdAt).toLocaleDateString('en-IN', {
           day: 'numeric',
           month: 'short',
@@ -56,7 +58,7 @@ export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModa
         title: `Handed to Courier (${courier})`,
         desc: hasAwb
           ? `AWB #${awb} generated & package picked up from warehouse`
-          : 'Shipment registered with Shiprocket. AWB waybill assigned upon courier pickup',
+          : 'Shipment registered with NimbusPost. AWB waybill assigned upon courier pickup',
         date: isShipped ? 'In Transit' : 'Pending',
         isCompleted: isShipped,
         isActive: order.orderStatus === 'SHIPPED',
@@ -106,7 +108,7 @@ export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModa
                 </span>
               </div>
               <p className="text-[11px] text-gray-500">
-                Powered by Shiprocket Logistics Real-Time Telemetry
+                Powered by NimbusPost Logistics Real-Time Telemetry
               </p>
             </div>
           </div>
@@ -143,17 +145,6 @@ export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModa
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
               <div>
                 <span className="text-gray-400 text-[11px] block">Air Waybill (AWB):</span>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="font-mono font-bold text-white tracking-wider text-sm">
-                    {awb}
-                  </span>
-                  <button
-                    onClick={handleCopyAwb}
-                    className="text-[10px] bg-gray-800 hover:bg-gray-700 text-gray-300 px-2 py-0.5 rounded transition-colors cursor-pointer border border-gray-700"
-                  >
-                    {copied ? '✓ Copied' : 'Copy'}
-                  </button>
-                </div>
                 {hasAwb ? (
                   <div className="flex items-center gap-2 mt-0.5">
                     <span className="font-mono font-bold text-white tracking-wider text-sm">
@@ -173,7 +164,7 @@ export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModa
                       Pending Courier Waybill
                     </span>
                     <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                      Synced to Shiprocket ✓
+                      Synced to NimbusPost ✓
                     </span>
                   </div>
                 )}
@@ -187,13 +178,13 @@ export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModa
               </div>
             </div>
 
-            {/* Shiprocket status advisory if AWB is pending */}
+            {/* NimbusPost status advisory if AWB is pending */}
             {!hasAwb && (
               <div className="bg-white/5 border border-white/10 rounded-xl p-3 text-[11px] text-gray-300 leading-relaxed flex items-start gap-2">
                 <Icon name="package" className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-bold text-white">Order Registered in Shiprocket:</span>{' '}
-                  This order is logged on your Shiprocket dashboard. Once courier pickup is initiated or seller KYC is completed, the public waybill tracking link goes live immediately.
+                  <span className="font-bold text-white">Order Registered in NimbusPost:</span>{' '}
+                  This order is logged on your NimbusPost dashboard. Once courier pickup is initiated, the public waybill tracking link goes live immediately.
                 </div>
               </div>
             )}
@@ -207,11 +198,10 @@ export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModa
                 className="w-full bg-primary hover:bg-[#8A2600] text-white py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2 shadow-md cursor-pointer"
               >
                 <Icon name="truck" className="w-4 h-4" />
-                <span>Open in Shiprocket Live Portal ↗</span>
                 <span>
                   {hasAwb
-                    ? 'Track AWB on Shiprocket Live Portal ↗'
-                    : 'View Order in Shiprocket Seller Dashboard ↗'}
+                    ? 'Track AWB on NimbusPost Live Portal ↗'
+                    : 'View Order in NimbusPost Seller Dashboard ↗'}
                 </span>
               </a>
             </div>

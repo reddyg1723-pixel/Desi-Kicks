@@ -110,7 +110,7 @@ const INITIAL_ORDERS: Order[] = [
     createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
     estimatedDelivery: '2-3 Business Days',
     shippingLabel: {
-      awbNumber: 'AWB-SR-948201948',
+      awbNumber: 'AWB-NP-948201948',
       courierName: 'BlueDart Air Express',
       serviceType: 'Surface Direct Air Cargo',
       routingCode: 'DEL / JPR / SOUTH-02',

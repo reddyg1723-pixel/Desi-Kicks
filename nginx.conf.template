@@ -48,11 +48,11 @@ server {
         try_files $uri =404;
     }
 
-    # Reverse proxy for Shiprocket API
-    location /api/shiprocket/ {
-        proxy_pass https://apiv2.shiprocket.in/v1/external/;
+    # Reverse proxy for NimbusPost v2 API
+    location /api/nimbuspost/ {
+        proxy_pass https://api-v2.nimbuspost.com/v2/;
         proxy_ssl_server_name on;
-        proxy_set_header Host apiv2.shiprocket.in;
+        proxy_set_header Host api-v2.nimbuspost.com;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;

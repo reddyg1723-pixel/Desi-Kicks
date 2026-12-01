@@ -14,10 +14,10 @@ export default defineConfig({
     host: true,
     port: 5176,
     proxy: {
-      '/api/shiprocket': {
-        target: 'https://apiv2.shiprocket.in/v1/external',
+      '/api/nimbuspost': {
+        target: 'https://api-v2.nimbuspost.com/v2',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/shiprocket/, ''),
+        rewrite: (path) => path.replace(/^\/api\/nimbuspost/, ''),
         secure: false,
       },
     },

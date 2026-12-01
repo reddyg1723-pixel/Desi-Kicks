@@ -757,17 +757,17 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                           </div>
                         </div>
 
-                        {/* Shiprocket status banner */}
+                        {/* NimbusPost status banner */}
                         <div className="bg-orange-50/70 border border-orange-200/60 rounded-xl p-2.5 my-3 flex items-center justify-between text-xs">
                           <span className="text-gray-600 flex items-center gap-1.5 font-medium">
                             <Icon name="truck" className="w-3.5 h-3.5 text-primary" />
-                            <span>{ord.courierName || 'Shiprocket Logistics'}:</span>
+                            <span>{ord.courierName || 'NimbusPost Logistics'}:</span>
                           </span>
                           {ord.awbCode ? (
                             <span className="font-mono font-bold text-primary">AWB #{ord.awbCode}</span>
                           ) : (
                             <span className="text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
-                              Shiprocket Synced ✓
+                              NimbusPost Synced ✓
                             </span>
                           )}
                         </div>
@@ -1410,7 +1410,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
         </div>
       </div>
 
-      {/* Live Order Tracking Modal (Shiprocket) */}
+      {/* Live Order Tracking Modal (NimbusPost) */}
       <OrderTrackingModal
         order={trackingOrder}
         isOpen={!!trackingOrder}
