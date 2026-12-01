@@ -4,6 +4,8 @@ import { Icon } from './ui/Icon';
 interface MenCollectionShowcaseProps {
   selectedSubcategory: string;
   onSelectSubcategory: (subcategory: string) => void;
+  /** Product counts per subcategory; tiles with 0 products are hidden. */
+  subcategoryCounts?: Map<string, number>;
 }
 
 interface BannerSlide {
@@ -43,19 +45,12 @@ const CURATED_MEN_CATEGORIES: CuratedMenCategory[] = [
     id: 'casual-wear',
     title: "Men's Casual Wear",
     img: '/hero/men-cat-casual.jpg',
-    subcategory: 'Loafers & Slip-Ons',
+    subcategory: 'AirKnit Slip-Ons',
     alt: "Men's Casual Wear Footwear & Everyday Loafers",
   },
   {
-    id: 'rain-ready',
-    title: 'Rain Ready',
-    img: '/hero/men-cat-rain.jpg',
-    subcategory: 'Comfort Chappals & Sandals',
-    alt: 'Rain Ready All-Weather Water-Resistant Clogs & Sandals',
-  },
-  {
     id: 'mens-slides',
-    title: "Men's Slides",
+    title: "Slides, Sandals & Clogs",
     img: '/hero/men-cat-slides.jpg',
     subcategory: 'Comfort Chappals & Sandals',
     alt: "Men's Contoured Orthopedic Arch Slides & Slippers",
@@ -79,12 +74,20 @@ const CURATED_MEN_CATEGORIES: CuratedMenCategory[] = [
 export function MenCollectionShowcase({
   selectedSubcategory,
   onSelectSubcategory,
+  subcategoryCounts,
 }: MenCollectionShowcaseProps) {
   // Hero Banner Slide State
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
   const touchEndX = useRef<number | null>(null);
+
+  // Hide tiles that would lead to an empty result
+  const visibleCategories = subcategoryCounts
+    ? CURATED_MEN_CATEGORIES.filter(
+        (cat) => cat.subcategory === 'All' || (subcategoryCounts.get(cat.subcategory) ?? 0) > 0
+      )
+    : CURATED_MEN_CATEGORIES;
 
   // Category Carousel Ref
   const categoriesScrollRef = useRef<HTMLDivElement>(null);
@@ -259,8 +262,10 @@ export function MenCollectionShowcase({
           ref={categoriesScrollRef}
           className="flex items-center gap-4 sm:gap-6 overflow-x-auto pb-4 scroll-smooth scrollbar-none snap-x snap-mandatory"
         >
-          {CURATED_MEN_CATEGORIES.map((cat) => {
-            const isSelected = selectedSubcategory.toLowerCase() === cat.subcategory.toLowerCase();
+          {visibleCategories.map((cat) => {
+            const isSelected =
+              cat.subcategory !== 'All' &&
+              selectedSubcategory.toLowerCase() === cat.subcategory.toLowerCase();
             return (
               <div
                 key={cat.id}

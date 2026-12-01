@@ -1,14 +1,19 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from './ui/Icon';
-import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useProductModal } from '../context/ProductModalContext';
+import { useProductCatalog } from '../context/ProductContext';
+import { FALLBACK_BEST_SELLERS } from '../lib/bestSellerAlgorithm';
+import { countBy, matchesGender, sortProducts } from '../lib/collectionFilters';
+import type { Product } from '../types/product';
 
 export interface WomensCollectionProps {
   selectedSubcategory?: string;
   onSelectSubcategory?: (subcategory: string) => void;
   showProductsShelf?: boolean;
+  /** Product counts per subcategory; tiles with 0 products are hidden. */
+  subcategoryCounts?: Map<string, number>;
 }
 
 interface BannerSlide {
@@ -74,10 +79,24 @@ const CURATED_WOMEN_CATEGORIES: CuratedWomenCategory[] = [
   },
   {
     id: 'comfort-slides',
-    title: 'Comfort Cork Slides',
+    title: 'Flats & Mules',
     img: '/products/meadow-cork-slide.jpg',
     subcategory: 'Flats & Mules',
     alt: 'Everyday Meadow Cork Arch Support Slides',
+  },
+  {
+    id: 'mojaris',
+    title: 'Juttis & Mojaris',
+    img: 'https://images.unsplash.com/photo-1535043934128-cf0b28d52f95?q=80&w=800&auto=format&fit=crop',
+    subcategory: 'Juttis & Mojaris',
+    alt: 'Handcrafted Festive Mojaris',
+  },
+  {
+    id: 'gym-running',
+    title: 'Gym & Running',
+    img: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?q=80&w=800&auto=format&fit=crop',
+    subcategory: 'Training & Gym Sneakers',
+    alt: 'Gym & Road Running Trainers',
   },
   {
     id: 'heritage-women',
@@ -88,106 +107,11 @@ const CURATED_WOMEN_CATEGORIES: CuratedWomenCategory[] = [
   },
 ];
 
-interface WomenProductPlaceholder {
-  id: string;
-  slug: string;
-  name: string;
-  category: string;
-  subcategory: string;
-  tag?: string;
-  price: number;
-  originalPrice: number;
-  rating: number;
-  reviewsCount: number;
-  img: string;
-  sizes: string[];
-}
-
-const WOMEN_PLACEHOLDER_PRODUCTS: WomenProductPlaceholder[] = [
-  {
-    id: 'w-1',
-    slug: 'flora-botanical-cushion-slide',
-    name: 'Flora Botanical Cushion Slide',
-    category: 'Women',
-    subcategory: 'Floral Slides',
-    price: 1899,
-    originalPrice: 2999,
-    rating: 4.9,
-    reviewsCount: 382,
-    img: '/products/floral-botanical-slide.jpg',
-    sizes: ['UK 4', 'UK 5', 'UK 6', 'UK 7', 'UK 8'],
-  },
-  {
-    id: 'w-2',
-    slug: 'in-bloom-pastel-retro-sneaker',
-    name: 'In Bloom Pastel Retro Sneaker',
-    category: 'Women',
-    subcategory: 'Casual Sneakers',
-    price: 2299,
-    originalPrice: 3499,
-    rating: 4.9,
-    reviewsCount: 415,
-    img: '/products/womens-in-bloom-sneaker.jpg',
-    sizes: ['UK 4', 'UK 5', 'UK 6', 'UK 7', 'UK 8'],
-  },
-  {
-    id: 'w-3',
-    slug: 'aura-metallic-rose-gold-block-heel',
-    name: 'Aura Rose Gold Block Heel',
-    category: 'Women',
-    subcategory: 'Block Heels',
-    price: 2499,
-    originalPrice: 3799,
-    rating: 4.8,
-    reviewsCount: 289,
-    img: 'https://images.unsplash.com/photo-1543163521-1bf539c55dd2?q=80&w=800&auto=format&fit=crop',
-    sizes: ['UK 4', 'UK 5', 'UK 6', 'UK 7', 'UK 8'],
-  },
-  {
-    id: 'w-4',
-    slug: 'zari-embroidered-royal-velvet-flat',
-    name: 'Zari Embroidered Velvet Flat',
-    category: 'Women',
-    subcategory: 'Embroidered Juttis',
-    price: 2199,
-    originalPrice: 3299,
-    rating: 4.9,
-    reviewsCount: 340,
-    img: 'https://images.unsplash.com/photo-1535043934128-cf0b28d52f95?q=80&w=800&auto=format&fit=crop',
-    sizes: ['UK 4', 'UK 5', 'UK 6', 'UK 7', 'UK 8'],
-  },
-  {
-    id: 'w-5',
-    slug: 'cloudwalk-everyday-comfort-mule',
-    name: 'CloudWalk Everyday Comfort Mule',
-    category: 'Women',
-    subcategory: 'Comfort Mules',
-    price: 1799,
-    originalPrice: 2699,
-    rating: 4.8,
-    reviewsCount: 275,
-    img: '/products/meadow-cork-slide.jpg',
-    sizes: ['UK 4', 'UK 5', 'UK 6', 'UK 7', 'UK 8'],
-  },
-  {
-    id: 'w-6',
-    slug: 'riviera-cushioned-low-wedge',
-    name: 'Riviera Cushioned Low Wedge',
-    category: 'Women',
-    subcategory: 'Wedges & Sandals',
-    price: 2399,
-    originalPrice: 3599,
-    rating: 4.8,
-    reviewsCount: 210,
-    img: 'https://images.unsplash.com/photo-1515347619252-60a4bf4fff4f?q=80&w=800&auto=format&fit=crop',
-    sizes: ['UK 4', 'UK 5', 'UK 6', 'UK 7', 'UK 8'],
-  },
-];
-
 export function WomensCollection({
   selectedSubcategory = 'All',
   onSelectSubcategory,
   showProductsShelf = true,
+  subcategoryCounts,
 }: WomensCollectionProps) {
   const navigate = useNavigate();
 
@@ -202,10 +126,24 @@ export function WomensCollection({
 
   // Product Shelf State
   const productShelfRef = useRef<HTMLDivElement>(null);
-  const { addToCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const { openProductModal } = useProductModal();
-  const [addedId, setAddedId] = useState<string | null>(null);
+  const { activeProducts } = useProductCatalog();
+
+  const womenProducts = useMemo(() => {
+    const catalog = activeProducts.length > 0 ? activeProducts : FALLBACK_BEST_SELLERS;
+    return catalog.filter((p) => matchesGender(p, 'women'));
+  }, [activeProducts]);
+  const shelfProducts = useMemo(() => sortProducts(womenProducts, 'featured').slice(0, 8), [womenProducts]);
+
+  // Hide tiles that would lead to an empty result (computed here when used on the homepage)
+  const counts = useMemo(
+    () => subcategoryCounts ?? countBy(womenProducts, (p) => p.subcategory),
+    [subcategoryCounts, womenProducts]
+  );
+  const visibleCategories = CURATED_WOMEN_CATEGORIES.filter(
+    (cat) => cat.subcategory === 'All' || (counts.get(cat.subcategory) ?? 0) > 0
+  );
 
   // Auto-advance banner slides
   useEffect(() => {
@@ -282,39 +220,12 @@ export function WomensCollection({
     }
   };
 
-  const handleQuickAdd = (e: React.MouseEvent, product: WomenProductPlaceholder) => {
+  const handleQuickView = (e: React.MouseEvent, product: Product) => {
     e.stopPropagation();
-    const primarySize = product.sizes[0] || 'UK 6';
-    addToCart({
-      id: `${product.id}-${primarySize}`,
-      productId: product.id,
-      name: product.name,
-      category: product.category,
-      price: product.price,
-      originalPrice: product.originalPrice,
-      size: primarySize,
-      img: product.img || '/hero/women-nature-landscape.webp',
-    });
-    setAddedId(product.id);
-    setTimeout(() => setAddedId(null), 1600);
+    openProductModal({ ...product });
   };
 
-  const handleQuickView = (e: React.MouseEvent, product: WomenProductPlaceholder) => {
-    e.stopPropagation();
-    openProductModal({
-      id: product.id,
-      name: product.name,
-      rating: product.rating,
-      price: `₹${product.price.toLocaleString('en-IN')}`,
-      originalPrice: `₹${product.originalPrice.toLocaleString('en-IN')}`,
-      tag: product.tag || 'Women',
-      img: product.img || '/hero/women-nature-landscape.webp',
-      category: product.category,
-      slug: product.slug,
-    });
-  };
-
-  const handleWishlistToggle = (e: React.MouseEvent, product: WomenProductPlaceholder) => {
+  const handleWishlistToggle = (e: React.MouseEvent, product: Product) => {
     e.stopPropagation();
     toggleWishlist({
       id: product.id,
@@ -324,8 +235,11 @@ export function WomensCollection({
       category: product.category,
       img: product.img || '/hero/women-nature-landscape.webp',
       slug: product.slug,
+      stock: product.variants?.reduce((sum, v) => sum + v.stock, 0),
     });
   };
+
+  const Heading = showProductsShelf ? 'h2' : 'h1';
 
   return (
     <div className="w-full space-y-8 sm:space-y-12">
@@ -399,9 +313,9 @@ export function WomensCollection({
         {/* Header with Title, Description, and Circular Nav Buttons */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 tracking-tight">
+            <Heading className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 tracking-tight">
               Footwear for Women
-            </h2>
+            </Heading>
             <p className="text-gray-600 text-xs sm:text-sm mt-1.5 leading-relaxed">
               Comfortable footwear for women: floral slides, festive juttis, cushioned block heels and daily flats. Looking for sporty styles?{' '}
               <button
@@ -438,8 +352,10 @@ export function WomensCollection({
           ref={categoriesScrollRef}
           className="flex items-center gap-4 sm:gap-6 overflow-x-auto pb-4 scroll-smooth scrollbar-none snap-x snap-mandatory"
         >
-          {CURATED_WOMEN_CATEGORIES.map((cat) => {
-            const isSelected = selectedSubcategory?.toLowerCase() === cat.subcategory.toLowerCase();
+          {visibleCategories.map((cat) => {
+            const isSelected =
+              cat.subcategory !== 'All' &&
+              selectedSubcategory?.toLowerCase() === cat.subcategory.toLowerCase();
             return (
               <div
                 key={cat.id}
@@ -486,7 +402,7 @@ export function WomensCollection({
       </section>
 
       {/* 3. Women's Curated Product Shelf (Walk in Bloom) */}
-      {showProductsShelf && (
+      {showProductsShelf && shelfProducts.length > 0 && (
         <section aria-label="Walk in Bloom Curated Shelf" className="space-y-4 sm:space-y-6 pt-2">
           {/* Header with Title & Scroll Controls */}
           <div className="flex justify-between items-center">
@@ -528,9 +444,8 @@ export function WomensCollection({
             ref={productShelfRef}
             className="flex gap-4 sm:gap-6 overflow-x-auto pb-5 pt-1 snap-x snap-mandatory scrollbar-none"
           >
-            {WOMEN_PLACEHOLDER_PRODUCTS.map((product) => {
+            {shelfProducts.map((product) => {
               const isWishlisted = isInWishlist(product.id || product.slug);
-              const isAdded = addedId === product.id;
 
               return (
                 <div
@@ -582,15 +497,11 @@ export function WomensCollection({
                         Quick View
                       </button>
                       <button
-                        onClick={(e) => handleQuickAdd(e, product)}
-                        title="Add to Bag"
-                        className={`flex-1 py-2 px-3 rounded-xl text-[11px] font-bold uppercase tracking-wider shadow-md transition-all cursor-pointer ${
-                          isAdded
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-primary hover:bg-[#8A2600] text-white'
-                        }`}
+                        onClick={(e) => handleQuickView(e, product)}
+                        title="Choose a size and add to bag"
+                        className="flex-1 py-2 px-3 rounded-xl text-[11px] font-bold uppercase tracking-wider shadow-md transition-all cursor-pointer bg-primary hover:bg-[#8A2600] text-white"
                       >
-                        {isAdded ? '✓ Added' : '+ Add to Bag'}
+                        + Add to Bag
                       </button>
                     </div>
                   </div>
@@ -598,7 +509,7 @@ export function WomensCollection({
                   {/* Information Bar */}
                   <div className="p-4 sm:p-5 flex flex-col flex-1 bg-white">
                     <span className="text-[10px] sm:text-[11px] font-bold text-gray-400 tracking-[0.18em] uppercase truncate block mb-1">
-                      {product.category} • {product.subcategory}
+                      {product.category}{product.subcategory ? ` • ${product.subcategory}` : ''}
                     </span>
 
                     <div className="flex items-baseline justify-between gap-3 mt-auto">

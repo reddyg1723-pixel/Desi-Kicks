@@ -5,6 +5,8 @@ import { Icon } from './ui/Icon';
 export interface KidsCollectionShowcaseProps {
   selectedSubcategory?: string;
   onSelectSubcategory?: (subcategory: string) => void;
+  /** Product counts per subcategory; tiles with 0 products are hidden. */
+  subcategoryCounts?: Map<string, number>;
 }
 
 interface BannerSlide {
@@ -80,6 +82,7 @@ const CURATED_KIDS_CATEGORIES: CuratedKidsCategory[] = [
 export function KidsCollectionShowcase({
   selectedSubcategory = 'All',
   onSelectSubcategory,
+  subcategoryCounts,
 }: KidsCollectionShowcaseProps) {
   const navigate = useNavigate();
 
@@ -88,6 +91,13 @@ export function KidsCollectionShowcase({
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
   const touchEndX = useRef<number | null>(null);
+
+  // Hide tiles that would lead to an empty result
+  const visibleCategories = subcategoryCounts
+    ? CURATED_KIDS_CATEGORIES.filter(
+        (cat) => cat.subcategory === 'All' || (subcategoryCounts.get(cat.subcategory) ?? 0) > 0
+      )
+    : CURATED_KIDS_CATEGORIES;
 
   // Category Carousel Ref
   const categoriesScrollRef = useRef<HTMLDivElement>(null);
@@ -270,8 +280,10 @@ export function KidsCollectionShowcase({
           ref={categoriesScrollRef}
           className="flex items-center gap-4 sm:gap-6 overflow-x-auto pb-4 scroll-smooth scrollbar-none snap-x snap-mandatory"
         >
-          {CURATED_KIDS_CATEGORIES.map((cat) => {
-            const isSelected = selectedSubcategory?.toLowerCase() === cat.subcategory.toLowerCase();
+          {visibleCategories.map((cat) => {
+            const isSelected =
+              cat.subcategory !== 'All' &&
+              selectedSubcategory?.toLowerCase() === cat.subcategory.toLowerCase();
             return (
               <div
                 key={cat.id}

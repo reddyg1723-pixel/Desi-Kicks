@@ -15,6 +15,7 @@ import { MenCollectionShowcase } from '../components/MenCollectionShowcase';
 import { WomensCollection } from '../components/WomensCollection';
 import { KidsCollectionShowcase } from '../components/KidsCollectionShowcase';
 import { AllCollectionsShowcase } from '../components/AllCollectionsShowcase';
+import { countBy, matchesCollection } from '../lib/collectionFilters';
 
 export function CollectionsPage() {
   const { slug } = useParams<{ slug?: string }>();
@@ -51,30 +52,14 @@ export function CollectionsPage() {
   const baseProducts = useMemo(() => {
     const catalog = activeProducts.length > 0 ? activeProducts : FALLBACK_BEST_SELLERS;
     if (!activeCollection) return catalog;
-    return catalog.filter((product) => {
-      // Direct gender matching for gender collection routes
-      if (
-        activeCollection.slug === 'men' &&
-        (product.gender === 'Men' || product.category.toLowerCase().includes('men'))
-      ) {
-        return true;
-      }
-      if (
-        activeCollection.slug === 'women' &&
-        (product.gender === 'Women' || product.category.toLowerCase().includes('women'))
-      ) {
-        return true;
-      }
-      if (
-        activeCollection.slug === 'kids' &&
-        (product.gender === 'Kids' || product.category.toLowerCase().includes('kid'))
-      ) {
-        return true;
-      }
-      const haystack = `${product.name} ${product.category} ${product.subcategory || ''} ${product.tag || ''} ${product.gender || ''}`.toLowerCase();
-      return activeCollection.categoryKeywords.some((kw) => haystack.includes(kw));
-    });
+    // Gender pages match on product.gender, not loose keywords ("women" contains "men").
+    return catalog.filter((product) => matchesCollection(product, activeCollection));
   }, [activeCollection, activeProducts]);
+
+  const subcategoryCounts = useMemo(
+    () => countBy(baseProducts, (p) => p.subcategory),
+    [baseProducts]
+  );
 
   const displayProducts = useMemo(() => {
     let result = baseProducts;
@@ -184,6 +169,7 @@ export function CollectionsPage() {
             <MenCollectionShowcase
               selectedSubcategory={selectedSubcategory}
               onSelectSubcategory={setSelectedSubcategory}
+              subcategoryCounts={subcategoryCounts}
             />
           </div>
         </section>
@@ -193,6 +179,7 @@ export function CollectionsPage() {
             <WomensCollection
               selectedSubcategory={selectedSubcategory}
               onSelectSubcategory={setSelectedSubcategory}
+              subcategoryCounts={subcategoryCounts}
               showProductsShelf={false}
             />
           </div>
@@ -203,6 +190,7 @@ export function CollectionsPage() {
             <KidsCollectionShowcase
               selectedSubcategory={selectedSubcategory}
               onSelectSubcategory={setSelectedSubcategory}
+              subcategoryCounts={subcategoryCounts}
             />
           </div>
         </section>
@@ -240,7 +228,18 @@ export function CollectionsPage() {
         </section>
       )}
 
-      <div id="collections-catalog-grid" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6 scroll-mt-24">
+      {/* Scroll target for category tiles — always rendered, even when the result is empty */}
+      <div
+        id={
+          activeCollection?.slug === 'women'
+            ? 'women-products-grid'
+            : activeCollection?.slug === 'kids'
+            ? 'kids-products-grid'
+            : activeCollection?.slug === 'men'
+            ? 'men-products-grid'
+            : 'collections-catalog-grid'
+        }
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6 scroll-mt-24">
         {/* Thematic Subcategories Filter Chips (Only on thematic collections, not Men/Women/Kids/All) */}
         {activeCollection &&
           activeCollection.slug !== 'men' &&
@@ -305,18 +304,7 @@ export function CollectionsPage() {
             </div>
           </div>
         ) : (
-          <div
-            id={
-              activeCollection?.slug === 'women'
-                ? 'women-products-grid'
-                : activeCollection?.slug === 'kids'
-                ? 'kids-products-grid'
-                : activeCollection?.slug === 'men'
-                ? 'men-products-grid'
-                : 'collections-products-grid'
-            }
-            className="scroll-mt-24"
-          >
+          <div>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
               <div className="flex items-center gap-3">
                 <h2 className="font-anton text-xl md:text-2xl uppercase tracking-wide text-gray-900">
