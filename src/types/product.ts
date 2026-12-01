@@ -29,6 +29,7 @@ export interface Product {
   sizes: string[];
   variants?: ProductVariant[];
   arModelGlb?: string;
+  arModelSingleGlb?: string;
   arModelUsdz?: string;
   arScale?: string;
   isActive: boolean;

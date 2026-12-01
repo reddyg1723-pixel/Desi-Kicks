@@ -10,7 +10,7 @@ export function ShippingLabelModal({ order, onClose }: ShippingLabelModalProps) 
   if (!order) return null;
 
   const label = order.shippingLabel || {
-    awbNumber: `AWB-SR-${order.orderNumber.replace(/[^0-9]/g, '') || '984012938'}`,
+    awbNumber: `AWB-NP-${order.orderNumber.replace(/[^0-9]/g, '') || '984012938'}`,
     courierName: 'BlueDart Air Express',
     serviceType: 'Direct Priority Surface & Air',
     routingCode: 'DEL / JPR / AIR-01',
@@ -69,7 +69,7 @@ export function ShippingLabelModal({ order, onClose }: ShippingLabelModalProps) 
                   {label.courierName}
                 </h2>
                 <p className="text-[10px] text-gray-700 font-sans font-semibold">
-                  Shiprocket Logistics Network • {label.serviceType}
+                  NimbusPost Logistics Network • {label.serviceType}
                 </p>
               </div>
               <div className="text-right">

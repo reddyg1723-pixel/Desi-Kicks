@@ -13,7 +13,7 @@ import {
   getActiveCouponsFromSupabase,
   isSupabaseConfigured,
 } from '../lib/supabase';
-import { createShiprocketOrder } from '../services/shiprocket';
+import { createNimbusPostOrder } from '../services/nimbuspost';
 import type { Product } from '../types/product';
 import type { Order } from '../types/order';
 
@@ -524,7 +524,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
         country: 'India',
       };
 
-      const courier = await createShiprocketOrder({
+      const courier = await createNimbusPostOrder({
         orderNumber,
         items: cartItems.map((i) => ({
           name: i.name,
@@ -579,7 +579,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
 
       setTrackingUrl(
         realCourier?.trackingUrl ||
-          (realCourier?.awbCode ? `https://shiprocket.co/tracking/${realCourier.awbCode}` : null)
+          (realCourier?.awbCode ? `https://app.nimbuspost.com/track/${realCourier.awbCode}` : null)
       );
       setPlacedOrder(order);
       clearCart();
