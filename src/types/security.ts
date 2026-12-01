@@ -29,6 +29,7 @@ export interface AdminAuditLog {
   details?: Record<string, unknown>;
   ipAddress?: string;
   deviceAgent?: string;
+  actorRole?: string;
   status?: 'SUCCESS' | 'WARNING' | 'FAILED';
 }
 
@@ -41,7 +42,8 @@ export interface LoginSecuritySession {
   browser: string;
   os: string;
   locationCity: string;
-  status: 'SUCCESS' | 'FAILED' | 'CHALLENGE_2FA';
+  status: 'SUCCESS' | 'FAILED' | 'LOCKED' | 'CHALLENGE_2FA' | 'FAILED_2FA' | 'SIGNED_OUT';
+  reason?: string;
   isCurrentSession?: boolean;
   isRevoked?: boolean;
 }

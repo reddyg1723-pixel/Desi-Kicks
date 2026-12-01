@@ -197,6 +197,8 @@ interface OrderContextType {
   ) => void;
   getOrderById: (orderId: string) => Order | undefined;
   syncCustomerOrders: (contact: { email?: string | null; phone?: string | null }) => Promise<void>;
+  /** Admin only: pull every order from the database. */
+  loadAllOrders: () => Promise<void>;
   metrics: {
     totalRevenue: number;
     totalOrdersCount: number;
@@ -241,27 +243,22 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     }
   }, [orders]);
 
-  // Sync initial orders from Supabase on mount
-  useEffect(() => {
-    let mounted = true;
-    if (isSupabaseConfigured) {
-      getAllOrdersFromSupabase()
-        .then((remoteOrders) => {
-          if (mounted && remoteOrders && remoteOrders.length > 0) {
-            setOrders((prev) => {
-              const remoteNumbers = new Set(remoteOrders.map((o) => o.orderNumber));
-              const localOnly = prev.filter((o) => !remoteNumbers.has(o.orderNumber));
-              return [...remoteOrders, ...localOnly];
-            });
-          }
-        })
-        .catch((err) => {
-          console.warn('[OrderContext] Supabase initial orders sync skipped:', err);
+  // Load every order from Supabase. Only the admin panel calls this: shoppers
+  // must never download other customers' orders (names, phones, addresses).
+  const loadAllOrders = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+    try {
+      const remoteOrders = await getAllOrdersFromSupabase();
+      if (remoteOrders && remoteOrders.length > 0) {
+        setOrders((prev) => {
+          const remoteNumbers = new Set(remoteOrders.map((o) => o.orderNumber));
+          const localOnly = prev.filter((o) => !remoteNumbers.has(o.orderNumber));
+          return [...remoteOrders, ...localOnly];
         });
+      }
+    } catch (err) {
+      console.warn('[OrderContext] Supabase orders sync skipped:', err);
     }
-    return () => {
-      mounted = false;
-    };
   }, []);
 
   const syncCustomerOrders = useCallback(async (contact: { email?: string | null; phone?: string | null }) => {
@@ -391,11 +388,12 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       updateOrderStatus,
       getOrderById,
       syncCustomerOrders,
+      loadAllOrders,
       metrics,
       resetOrders,
       clearAllOrders,
     }),
-    [orders, createOrder, updateOrderStatus, getOrderById, syncCustomerOrders, metrics, resetOrders, clearAllOrders]
+    [orders, createOrder, updateOrderStatus, getOrderById, syncCustomerOrders, loadAllOrders, metrics, resetOrders, clearAllOrders]
   );
 
   return <OrderContext.Provider value={value}>{children}</OrderContext.Provider>;

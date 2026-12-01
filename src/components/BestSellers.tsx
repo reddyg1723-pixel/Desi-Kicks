@@ -240,7 +240,7 @@ export function BestSellers() {
                     className={`flex-1 py-2 px-3 rounded-xl text-[11px] font-bold uppercase tracking-wider shadow-md transition-all cursor-pointer ${
                       isAdded
                         ? 'bg-emerald-600 text-white'
-                        : 'bg-primary hover:bg-[#8A2600] text-white'
+                        : 'bg-primary hover:bg-[#5E0018] text-white'
                     }`}
                   >
                     {isAdded ? '✓ Added' : '+ Add to Bag'}

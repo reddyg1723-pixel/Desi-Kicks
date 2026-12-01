@@ -167,7 +167,7 @@ export function CouponsSection({ showToast }: CouponsSectionProps) {
 
         <button
           onClick={() => setIsAddModalOpen(true)}
-          className="flex items-center gap-2 bg-primary hover:bg-[#8A2600] text-white px-4 py-2 rounded-xl text-sm font-bold shadow-xs cursor-pointer transition-colors"
+          className="flex items-center gap-2 bg-primary hover:bg-[#5E0018] text-white px-4 py-2 rounded-xl text-sm font-bold shadow-xs cursor-pointer transition-colors"
         >
           <span className="text-base font-bold">+</span>
           <span>Create Coupon</span>
@@ -364,7 +364,7 @@ export function CouponsSection({ showToast }: CouponsSectionProps) {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl text-xs font-bold bg-primary hover:bg-[#8A2600] text-white shadow-xs cursor-pointer"
+                  className="px-5 py-2 rounded-xl text-xs font-bold bg-primary hover:bg-[#5E0018] text-white shadow-xs cursor-pointer"
                 >
                   Save & Publish
                 </button>

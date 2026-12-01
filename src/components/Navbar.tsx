@@ -249,7 +249,7 @@ export function Navbar() {
         }}
         className={`sticky top-0 z-40 transition-colors duration-[380ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isMegaOpen
-            ? 'bg-[#B91E2A] border-b border-transparent'
+            ? 'bg-[#800020] border-b border-transparent'
             : 'bg-white/95 backdrop-blur-md border-b border-gray-100 shadow-2xs'
         }`}
       >
@@ -293,7 +293,7 @@ export function Navbar() {
                 onClick={closeMegaMenu}
                 className={`relative px-4 py-1.5 rounded-full transition-all duration-[320ms] ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer whitespace-nowrap ${
                   isHovered
-                    ? 'bg-white text-[#B91E2A] font-semibold shadow-xs scale-[1.02]'
+                    ? 'bg-white text-[#800020] font-semibold shadow-xs scale-[1.02]'
                     : isMegaOpen
                     ? 'text-white/95 hover:text-white font-medium'
                     : isActive
@@ -376,7 +376,7 @@ export function Navbar() {
                 <span
                   className={`absolute -top-0.5 -right-0.5 text-[10px] font-bold rounded-full min-w-4 h-4 px-1 flex items-center justify-center shadow-xs transition-colors ${
                     isMegaOpen
-                      ? 'bg-white text-[#B91E2A]'
+                      ? 'bg-white text-[#800020]'
                       : 'bg-primary text-white'
                   }`}
                 >
@@ -410,7 +410,7 @@ export function Navbar() {
                 <span
                   className={`absolute -top-0.5 -right-0.5 text-[10px] font-bold rounded-full min-w-4 h-4 px-1 flex items-center justify-center shadow-xs transition-colors ${
                     isMegaOpen
-                      ? 'bg-white text-[#B91E2A]'
+                      ? 'bg-white text-[#800020]'
                       : 'bg-red-500 text-white'
                   }`}
                 >
@@ -464,7 +464,7 @@ export function Navbar() {
       >
         <div className="overflow-hidden rounded-b-[28px] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.28)]">
           <div
-            className={`bg-[#B91E2A] text-white w-full px-6 sm:px-10 md:px-12 lg:px-16 xl:px-20 pt-5 pb-7 transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            className={`bg-[#800020] text-white w-full px-6 sm:px-10 md:px-12 lg:px-16 xl:px-20 pt-5 pb-7 transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
               isMegaOpen ? 'translate-y-0' : '-translate-y-3'
             }`}
           >

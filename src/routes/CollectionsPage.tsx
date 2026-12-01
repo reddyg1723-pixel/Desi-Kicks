@@ -14,6 +14,7 @@ import { FALLBACK_BEST_SELLERS } from '../lib/bestSellerAlgorithm';
 import { MenCollectionShowcase } from '../components/MenCollectionShowcase';
 import { WomensCollection } from '../components/WomensCollection';
 import { KidsCollectionShowcase } from '../components/KidsCollectionShowcase';
+import { PageHeroCarousel } from '../components/PageHeroCarousel';
 import { AllCollectionsShowcase } from '../components/AllCollectionsShowcase';
 import { countBy, matchesCollection } from '../lib/collectionFilters';
 
@@ -204,26 +205,11 @@ export function CollectionsPage() {
         /* Thematic Collection Hero Banner (e.g. festive-ethnic, daily-comfort, gym-sports, work-formal) */
         <section className="bg-white pt-4 sm:pt-6 pb-2">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="relative rounded-2xl md:rounded-3xl overflow-hidden aspect-[16/7] sm:aspect-[21/9] md:aspect-[2.4/1] bg-neutral-900 shadow-xs border border-gray-100">
-              <img
-                src={activeCollection.img}
-                alt={activeCollection.name}
-                className="w-full h-full object-cover object-center"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t md:bg-gradient-to-r from-black/85 via-black/45 to-transparent flex items-end md:items-center p-6 sm:p-8 md:p-12">
-                <div className="max-w-xl text-white space-y-2 sm:space-y-3">
-                  <span className="inline-flex items-center gap-1.5 bg-primary/90 text-white text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full shadow-xs">
-                    {activeCollection.countLabel}
-                  </span>
-                  <h1 className="font-anton text-2xl sm:text-3xl md:text-5xl uppercase tracking-wide text-white drop-shadow-sm">
-                    {activeCollection.headline}
-                  </h1>
-                  <p className="text-white/80 text-xs sm:text-sm md:text-base leading-relaxed line-clamp-2 sm:line-clamp-none">
-                    {activeCollection.description}
-                  </p>
-                </div>
-              </div>
-            </div>
+            <PageHeroCarousel
+              page={activeCollection.slug}
+              ariaLabel={`${activeCollection.name} featured`}
+              headlineAsH1
+            />
           </div>
         </section>
       )}
@@ -291,7 +277,7 @@ export function CollectionsPage() {
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <button
                 onClick={resetFilters}
-                className="px-6 py-2.5 bg-primary hover:bg-[#8A2600] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-xs"
+                className="px-6 py-2.5 bg-primary hover:bg-[#5E0018] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-xs"
               >
                 Reset Filter
               </button>

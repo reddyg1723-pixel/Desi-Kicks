@@ -1,9 +1,14 @@
 import { Icon } from '../../components/ui/Icon';
 import type { HeroSlide } from '../../context/HeroContext';
+import { HERO_PAGES, getHeroPageMeta } from '../../constants/heroPages';
 
 interface BannersSectionProps {
-  heroSlides: HeroSlide[];
-  activeHeroSlides: HeroSlide[];
+  /** Selected storefront page (see HERO_PAGES). */
+  page: string;
+  onPageChange: (page: string) => void;
+  getPageSlides: (page: string) => HeroSlide[];
+  /** false = the per-page SQL script has not been run yet. */
+  pageColumnReady: boolean | null;
   onMove: (idx: number, dir: 'up' | 'down') => void;
   onToggleActive: (id: string) => void;
   onEdit: (slide: HeroSlide) => void;
@@ -14,8 +19,10 @@ interface BannersSectionProps {
 }
 
 export function BannersSection({
-  heroSlides,
-  activeHeroSlides,
+  page,
+  onPageChange,
+  getPageSlides,
+  pageColumnReady,
   onMove,
   onToggleActive,
   onEdit,
@@ -24,19 +31,66 @@ export function BannersSection({
   onReset,
   showToast,
 }: BannersSectionProps) {
+  const pageMeta = getHeroPageMeta(page);
+  const heroSlides = getPageSlides(page);
+  const activeHeroSlides = heroSlides.filter((s) => s.isActive !== false);
+
   return (
     <div className="space-y-6 max-w-6xl">
+      {pageColumnReady === false && (
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-xs text-red-800">
+          <p className="font-bold text-red-900">Database update needed</p>
+          <p className="mt-0.5">
+            Banners for pages other than the homepage are only kept in this browser until the SQL script{' '}
+            <code className="font-mono bg-white/70 px-1 rounded">supabase/migrations/20261202_04_hero_banners_per_page.sql</code>{' '}
+            is run in the Supabase SQL editor.
+          </p>
+        </div>
+      )}
+
+      {/* Page picker */}
+      <div className="bg-white rounded-2xl border border-gray-200 p-3 shadow-xs">
+        <p className="px-1 pb-2 text-[11px] font-bold uppercase tracking-wider text-gray-500">Choose a page</p>
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {HERO_PAGES.map((p) => {
+            const count = getPageSlides(p.id).filter((s) => s.isActive !== false).length;
+            const selected = p.id === page;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onPageChange(p.id)}
+                className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  selected ? 'bg-gray-900 text-white shadow-xs' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                <span>{p.label}</span>
+                <span className={`text-[10px] font-bold px-1.5 rounded-full ${selected ? 'bg-white/20' : 'bg-white text-gray-500'}`}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
       {/* Top Header Card */}
       <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-lg font-bold text-gray-900">Hero Carousel Banners</h2>
+            <h2 className="text-lg font-bold text-gray-900">{pageMeta.label} Hero Banners</h2>
             <span className="bg-primary/10 text-primary text-xs font-bold px-2.5 py-0.5 rounded-full">
               {activeHeroSlides.length} Live / {heroSlides.length} Total
             </span>
           </div>
           <p className="text-xs text-gray-500 mt-1 max-w-2xl">
-            Customize the rotating banners displayed at the top of your homepage. Slides adapt dynamically: if you configure 2 slides, exactly 2 will rotate; if you add 7, all 7 rotate smoothly with autoplay, indicator dots, and touch gestures.
+            {pageMeta.layout === 'login'
+              ? 'The image shown beside the sign-in form on '
+              : 'The rotating banners at the top of '}
+            <span className="font-mono">{pageMeta.path}</span>.{' '}
+            {pageMeta.layout === 'login'
+              ? 'Only the first active banner is used.'
+              : 'Every active slide rotates in the order below.'}{' '}
+            If a page has no active banners, it shows its original built-in banner.
           </p>
         </div>
 
@@ -44,9 +98,9 @@ export function BannersSection({
           <button
             type="button"
             onClick={() => {
-              if (confirm('Reset hero carousel to default factory slides? Any custom slides will be replaced.')) {
+              if (confirm(`Reset the ${pageMeta.label} banners to the original defaults? Custom slides on this page will be removed.`)) {
                 onReset();
-                showToast('Hero banners reset to factory defaults.');
+                showToast(`${pageMeta.label} banners reset to defaults.`);
               }
             }}
             className="flex-1 md:flex-initial px-3.5 py-2.5 rounded-xl border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-50 text-xs font-semibold transition cursor-pointer"
@@ -56,7 +110,7 @@ export function BannersSection({
           <button
             type="button"
             onClick={onAdd}
-            className="flex-1 md:flex-initial flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-[#8a2600] text-white text-xs font-bold transition shadow-sm cursor-pointer"
+            className="flex-1 md:flex-initial flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-xs font-bold transition shadow-sm cursor-pointer"
           >
             <span className="text-base leading-none font-black">+</span>
             <span>Add Banner Slide</span>
@@ -72,7 +126,12 @@ export function BannersSection({
         <div className="flex-1">
           <p className="font-semibold text-amber-950">Art Direction & Image Dimensions Guide</p>
           <p className="text-amber-800/90 mt-0.5">
-            For crystal-clear rendering across all devices: provide a <strong>16:9 Landscape</strong> image (recommended: 1920×1080px or 1600×900px) for desktop laptops, and optionally a <strong>9:16 Portrait</strong> image (recommended: 1080×1920px) for mobile smartphones. If mobile image is omitted, the desktop image automatically covers mobile screens.
+            {pageMeta.layout === 'home'
+              ? 'Desktop: 16:9 landscape (1920×1080px). Mobile (optional): 9:16 portrait (1080×1920px).'
+              : pageMeta.layout === 'login'
+              ? 'Desktop: tall portrait (1080×1440px). Mobile (optional): short wide strip (1200×450px).'
+              : 'Desktop: wide 2.4:1 banner (1920×800px). Mobile (optional): about 16:7 (1200×525px).'}{' '}
+            If the mobile image is left out, the desktop image is used on phones too.
           </p>
         </div>
       </div>
@@ -174,7 +233,7 @@ export function BannersSection({
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 pt-1">
                   <span className="flex items-center gap-1 font-mono text-[11px] bg-gray-50 px-2 py-0.5 rounded border border-gray-100">
-                    <span className="text-gray-400">Target Link:</span> {slide.to}
+                    <span className="text-gray-400">Target Link:</span> {slide.to || 'no link'}
                   </span>
                   <span className="flex items-center gap-1 text-[11px] text-gray-400 truncate max-w-sm" title={slide.img}>
                     <span className="text-gray-400">Image:</span> {slide.img}
@@ -232,7 +291,7 @@ export function BannersSection({
               <button
                 type="button"
                 onClick={onAdd}
-                className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-[#8a2600] cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-[#5E0018] cursor-pointer"
               >
                 + Add First Banner
               </button>

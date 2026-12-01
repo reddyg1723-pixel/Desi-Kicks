@@ -204,7 +204,7 @@ export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModa
                 href={trackingUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full bg-primary hover:bg-[#8A2600] text-white py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                className="w-full bg-primary hover:bg-[#5E0018] text-white py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2 shadow-md cursor-pointer"
               >
                 <Icon name="truck" className="w-4 h-4" />
                 <span>Open in Shiprocket Live Portal ↗</span>

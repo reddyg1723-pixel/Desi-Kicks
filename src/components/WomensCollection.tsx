@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useRef, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from './ui/Icon';
+import { PageHeroCarousel } from './PageHeroCarousel';
 import { useWishlist } from '../context/WishlistContext';
 import { useProductModal } from '../context/ProductModalContext';
 import { useProductCatalog } from '../context/ProductContext';
@@ -15,30 +16,6 @@ export interface WomensCollectionProps {
   /** Product counts per subcategory; tiles with 0 products are hidden. */
   subcategoryCounts?: Map<string, number>;
 }
-
-interface BannerSlide {
-  id: string;
-  img: string;
-  alt: string;
-  headline?: string;
-  subheading?: string;
-  targetSubcategory?: string;
-}
-
-const WOMEN_HERO_SLIDES: BannerSlide[] = [
-  {
-    id: 'nature-steps',
-    img: '/hero/women-nature-landscape.webp',
-    alt: "Nature In Every Step - Handcrafted Women's Floral Sandals & Cushion Slides",
-    targetSubcategory: 'All',
-  },
-  {
-    id: 'walk-in-bloom',
-    img: '/hero/category-women.webp',
-    alt: "Walk in Bloom - Handcrafted Juttis, Heels & Festive Footwear",
-    targetSubcategory: 'Embroidered Juttis',
-  },
-];
 
 interface CuratedWomenCategory {
   id: string;
@@ -115,12 +92,6 @@ export function WomensCollection({
 }: WomensCollectionProps) {
   const navigate = useNavigate();
 
-  // Hero Banner Slide State
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-  const touchStartX = useRef<number | null>(null);
-  const touchEndX = useRef<number | null>(null);
-
   // Category Carousel Ref
   const categoriesScrollRef = useRef<HTMLDivElement>(null);
 
@@ -144,45 +115,6 @@ export function WomensCollection({
   const visibleCategories = CURATED_WOMEN_CATEGORIES.filter(
     (cat) => cat.subcategory === 'All' || (counts.get(cat.subcategory) ?? 0) > 0
   );
-
-  // Auto-advance banner slides
-  useEffect(() => {
-    if (isPaused) return;
-    const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % WOMEN_HERO_SLIDES.length);
-    }, 4500);
-    return () => clearInterval(timer);
-  }, [isPaused]);
-
-  const handleNextSlide = () => {
-    setCurrentSlide((prev) => (prev + 1) % WOMEN_HERO_SLIDES.length);
-  };
-
-  const handlePrevSlide = () => {
-    setCurrentSlide((prev) => (prev - 1 + WOMEN_HERO_SLIDES.length) % WOMEN_HERO_SLIDES.length);
-  };
-
-  // Touch swipe support for banner
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
-  };
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    touchEndX.current = e.touches[0].clientX;
-  };
-
-  const handleTouchEnd = () => {
-    if (touchStartX.current !== null && touchEndX.current !== null) {
-      const diff = touchStartX.current - touchEndX.current;
-      if (diff > 50) {
-        handleNextSlide();
-      } else if (diff < -50) {
-        handlePrevSlide();
-      }
-    }
-    touchStartX.current = null;
-    touchEndX.current = null;
-  };
 
   // Category horizontal scroll buttons
   const scrollCategories = (direction: 'left' | 'right') => {
@@ -243,70 +175,8 @@ export function WomensCollection({
 
   return (
     <div className="w-full space-y-8 sm:space-y-12">
-      {/* 1. Curated Women's Hero Banner Carousel (Matching Men's Showcase UI) */}
-      <section
-        aria-label="Women's Footwear Featured Showcase"
-        className="w-full relative"
-        onMouseEnter={() => setIsPaused(true)}
-        onMouseLeave={() => setIsPaused(false)}
-      >
-        <div
-          className="w-full aspect-[16/7] sm:aspect-[21/9] md:aspect-[2.4/1] rounded-2xl sm:rounded-3xl md:rounded-[32px] overflow-hidden shadow-xs border border-neutral-200/80 relative bg-neutral-100 select-none"
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-        >
-          {WOMEN_HERO_SLIDES.map((slide, idx) => (
-            <div
-              key={slide.id}
-              className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
-                idx === currentSlide ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
-              }`}
-            >
-              <img
-                src={slide.img}
-                alt={slide.alt}
-                className="w-full h-full object-cover object-center"
-                loading={idx === 0 ? 'eager' : 'lazy'}
-              />
-            </div>
-          ))}
-
-          {/* Left / Right Carousel Controls */}
-          {WOMEN_HERO_SLIDES.length > 1 && (
-            <>
-              <button
-                onClick={handlePrevSlide}
-                aria-label="Previous Slide"
-                className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white/80 hover:bg-white text-gray-800 shadow-md backdrop-blur-xs flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95 border border-white/60"
-              >
-                <Icon name="chevron_left" className="w-5 h-5 sm:w-6 sm:h-6" />
-              </button>
-              <button
-                onClick={handleNextSlide}
-                aria-label="Next Slide"
-                className="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white/80 hover:bg-white text-gray-800 shadow-md backdrop-blur-xs flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95 border border-white/60"
-              >
-                <Icon name="chevron_right" className="w-5 h-5 sm:w-6 sm:h-6" />
-              </button>
-
-              {/* Indicator Dots */}
-              <div className="absolute bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-black/20 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/20">
-                {WOMEN_HERO_SLIDES.map((slide, idx) => (
-                  <button
-                    key={slide.id}
-                    onClick={() => setCurrentSlide(idx)}
-                    aria-label={`Jump to slide ${idx + 1}`}
-                    className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                      idx === currentSlide ? 'w-6 bg-white' : 'w-2 bg-white/50 hover:bg-white/80'
-                    }`}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      </section>
+      {/* 1. Hero banner carousel (editable per page in Admin → Hero Banners) */}
+      <PageHeroCarousel page="women" ariaLabel="Women's Footwear Featured Showcase" />
 
       {/* 2. "Footwear for Women" Curated Categories Shelf (Matching Men's Showcase UI) */}
       <section aria-label="Footwear for Women" className="space-y-4 sm:space-y-6">
@@ -499,7 +369,7 @@ export function WomensCollection({
                       <button
                         onClick={(e) => handleQuickView(e, product)}
                         title="Choose a size and add to bag"
-                        className="flex-1 py-2 px-3 rounded-xl text-[11px] font-bold uppercase tracking-wider shadow-md transition-all cursor-pointer bg-primary hover:bg-[#8A2600] text-white"
+                        className="flex-1 py-2 px-3 rounded-xl text-[11px] font-bold uppercase tracking-wider shadow-md transition-all cursor-pointer bg-primary hover:bg-[#5E0018] text-white"
                       >
                         + Add to Bag
                       </button>

@@ -249,7 +249,7 @@ export function NewArrivals() {
               <p className="text-gray-600 max-w-[240px] sm:max-w-xs mt-1.5 text-xs sm:text-sm leading-relaxed">
                 Enjoy 10% off your first festive, casual, or active pair plus priority size replacements.
               </p>
-              <button className="mt-3.5 bg-primary text-white px-5 py-2 rounded-full font-bold uppercase tracking-wider text-xs group-hover:bg-[#8A2600] transition-colors shadow-sm cursor-pointer">
+              <button className="mt-3.5 bg-primary text-white px-5 py-2 rounded-full font-bold uppercase tracking-wider text-xs group-hover:bg-[#5E0018] transition-colors shadow-sm cursor-pointer">
                 Join Club For Free
               </button>
             </div>

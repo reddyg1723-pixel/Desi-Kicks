@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { usePageHeroSlides } from '../context/HeroContext';
 import { SeoHead } from '../components/SeoHead';
 import { Icon, type IconName } from '../components/ui/Icon';
 import craftYourSoleLogo from '../assets/craftyoursole_logo.svg';
@@ -67,6 +68,7 @@ function GoogleMark() {
 }
 
 export function LoginPage() {
+  const loginBanner = usePageHeroSlides('login')[0];
   const navigate = useNavigate();
   const location = useLocation();
   const { currentUser, loading, isFirebaseConfigured, signInWithGoogle, sendPhoneCode, verifyPhoneCode } =
@@ -158,16 +160,32 @@ export function LoginPage() {
       <div className="mx-auto grid min-h-[calc(100vh-4rem)] max-w-6xl lg:grid-cols-2 lg:gap-12 lg:px-8 lg:py-10">
         {/* ---------- Image panel ---------- */}
         <div className="relative h-44 overflow-hidden sm:h-56 lg:h-auto lg:rounded-3xl">
-          <img
-            src="/hero/women-nature-portrait.webp"
-            alt=""
-            fetchPriority="high"
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-transparent" />
-          <p className="absolute bottom-5 left-5 right-5 text-lg font-semibold text-white sm:text-xl lg:bottom-8 lg:left-8 lg:text-2xl">
-            Handcrafted for every step.
-          </p>
+          <picture className="block h-full w-full">
+            {loginBanner.mobileImgWebp && (
+              <source media="(max-width: 1023px)" srcSet={loginBanner.mobileImgWebp} type="image/webp" />
+            )}
+            {loginBanner.mobileImg && <source media="(max-width: 1023px)" srcSet={loginBanner.mobileImg} />}
+            {loginBanner.imgWebp && <source srcSet={loginBanner.imgWebp} type="image/webp" />}
+            <img
+              src={loginBanner.img}
+              alt={loginBanner.title ? '' : loginBanner.alt}
+              fetchPriority="high"
+              className="h-full w-full object-cover"
+            />
+          </picture>
+          {(loginBanner.title || loginBanner.subtitle) && (
+            <>
+              <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-transparent" />
+              <div className="absolute bottom-5 left-5 right-5 text-white lg:bottom-8 lg:left-8">
+                {loginBanner.title && (
+                  <p className="text-lg font-semibold sm:text-xl lg:text-2xl">{loginBanner.title}</p>
+                )}
+                {loginBanner.subtitle && (
+                  <p className="mt-1 text-sm text-white/85 lg:text-base">{loginBanner.subtitle}</p>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         {/* ---------- Sign-in panel ---------- */}

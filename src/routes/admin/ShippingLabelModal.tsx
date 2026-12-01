@@ -44,7 +44,7 @@ export function ShippingLabelModal({ order, onClose }: ShippingLabelModalProps) 
           <div className="flex items-center gap-2">
             <button
               onClick={handlePrint}
-              className="px-3.5 py-1.5 bg-primary hover:bg-[#8A2600] text-white text-xs font-bold rounded-lg transition shadow-xs flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 bg-primary hover:bg-[#5E0018] text-white text-xs font-bold rounded-lg transition shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Icon name="check" className="w-3.5 h-3.5" />
               <span>Print Label</span>

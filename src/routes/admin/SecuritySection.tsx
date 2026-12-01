@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Icon } from '../../components/ui/Icon';
 import type { Order } from '../../types/order';
 import type {
@@ -14,6 +14,7 @@ import { useOrders } from '../../context/OrderContext';
 import { useHero } from '../../context/HeroContext';
 import { useFooter } from '../../context/FooterContext';
 import {
+  logAdminActivity,
   getAuditLogs,
   clearAuditLogs,
   exportAuditLogsAsCsv,
@@ -31,14 +32,25 @@ import {
   getBruteForceAlert,
 } from '../../lib/securityService';
 import {
-  getStoredBlocklist,
-  saveBlocklist,
   assessOrderFraud,
 } from '../../lib/fraudDetection';
 import { generateTotpCode } from '../../lib/totp';
+import {
+  fetchAuditLogs,
+  fetchLoginHistory,
+  fetchBlocklist,
+  addBlocklistEntries,
+  removeBlocklistEntry,
+  signOutOtherDevices,
+} from '../../lib/securityStore';
+import type { Product } from '../../types/product';
+import { useAdminAccess } from './AdminAccessContext';
+import { TwoFactorPanel } from './TwoFactorPanel';
 
 interface SecuritySectionProps {
   showToast: (msg: string) => void;
+  /** When false, only the read-only tabs (audit logs, login history) are shown. */
+  canManage?: boolean;
 }
 
 type SecuritySubTab = 'audit' | 'sessions' | '2fa' | 'fraud' | 'backup';
@@ -47,29 +59,25 @@ function buildBlocklistEntry(
   type: 'PHONE' | 'EMAIL' | 'PINCODE',
   value: string,
   reason: string,
-  suffix = ''
-): FraudBlocklistEntry {
-  return {
-    id: `block-${Date.now()}${suffix ? `-${suffix}` : ''}`,
-    type,
-    value,
-    reason,
-    addedAt: new Date().toISOString(),
-    addedBy: 'admin@craftyoursole.in',
-  };
+  addedBy: string
+): Omit<FraudBlocklistEntry, 'id' | 'addedAt'> {
+  return { type, value, reason, addedBy };
 }
 
-export function SecuritySection({ showToast }: SecuritySectionProps) {
+export function SecuritySection({ showToast, canManage = true }: SecuritySectionProps) {
   const [subTab, setSubTab] = useState<SecuritySubTab>('audit');
+  const { member, mode, isSuper } = useAdminAccess();
+  const isRbac = mode === 'rbac';
 
   // App Contexts for snapshots & fraud assessment
-  const { products, resetToDefaultCatalog } = useProductCatalog();
+  const { products, addProduct, updateProduct } = useProductCatalog();
   const { orders, updateOrderStatus } = useOrders();
   const { slides: heroSlides } = useHero();
   const { footerContent } = useFooter();
 
   // ─── 1. AUDIT LOGS STATE ───────────────────────────────────────────────────
-  const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>(() => getAuditLogs());
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>(() => (isRbac ? [] : getAuditLogs()));
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [auditSearch, setAuditSearch] = useState('');
   const [auditActionFilter, setAuditActionFilter] = useState<string>('ALL');
   const [inspectingLog, setInspectingLog] = useState<AdminAuditLog | null>(null);
@@ -109,10 +117,19 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
   };
 
   // ─── 2. SESSIONS & LOGIN SECURITY STATE ────────────────────────────────────
-  const [loginSessions, setLoginSessions] = useState<LoginSecuritySession[]>(() => getLoginHistory());
-  const bruteForceStatus = useMemo(() => getBruteForceAlert(), []);
+  const [loginSessions, setLoginSessions] = useState<LoginSecuritySession[]>(() => (isRbac ? [] : getLoginHistory()));
+  const [recentFailures, setRecentFailures] = useState(0);
+  const bruteForceStatus = useMemo(
+    () => (isRbac ? { isAlert: recentFailures >= 4, failedCount: recentFailures } : getBruteForceAlert()),
+    [isRbac, recentFailures]
+  );
 
-  const handleTerminateOthers = () => {
+  const handleTerminateOthers = async () => {
+    if (isRbac) {
+      const res = await signOutOtherDevices();
+      showToast(res.error ? `Couldn't sign out other devices: ${res.error}` : 'Signed out of all your other devices.');
+      return;
+    }
     terminateOtherSessions();
     setLoginSessions(getLoginHistory());
     showToast('Terminated all other active device sessions.');
@@ -196,7 +213,7 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
   };
 
   // ─── 4. FRAUD DETECTION & BLOCKLIST STATE ──────────────────────────────────
-  const [blocklist, setBlocklist] = useState<FraudBlocklistEntry[]>(() => getStoredBlocklist());
+  const [blocklist, setBlocklist] = useState<FraudBlocklistEntry[]>([]);
   const [newBlockType, setNewBlockType] = useState<'PHONE' | 'EMAIL' | 'PINCODE'>('PHONE');
   const [newBlockValue, setNewBlockValue] = useState('');
   const [newBlockReason, setNewBlockReason] = useState('');
@@ -223,52 +240,101 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
     };
   }, [fraudAssessments, blocklist]);
 
-  const handleAddBlocklist = (e: React.FormEvent) => {
+  const handleAddBlocklist = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newBlockValue.trim()) return;
 
     const entry = buildBlocklistEntry(
       newBlockType,
       newBlockValue.trim(),
-      newBlockReason.trim() || 'Manual admin blocklist'
+      newBlockReason.trim() || 'Manual admin blocklist',
+      member.email
     );
 
-    const updated = [entry, ...blocklist];
-    setBlocklist(updated);
-    saveBlocklist(updated);
+    const res = await addBlocklistEntries([entry], blocklist);
+    if (res.error) {
+      showToast(`Couldn't add to blocklist: ${res.error}`);
+      return;
+    }
+    logAdminActivity({
+      actorEmail: member.email,
+      actionType: 'SECURITY_SETTINGS',
+      entityType: 'settings',
+      entityId: entry.value,
+      actionSummary: `Blocked ${entry.type} ${entry.value} (${entry.reason})`,
+      status: 'WARNING',
+    });
     setNewBlockValue('');
     setNewBlockReason('');
     showToast(`Added ${newBlockType} "${entry.value}" to fraud blocklist.`);
+    void reloadSecurityData();
   };
 
-  const handleRemoveBlocklist = (id: string) => {
-    const updated = blocklist.filter((b) => b.id !== id);
-    setBlocklist(updated);
-    saveBlocklist(updated);
+  const handleRemoveBlocklist = async (id: string) => {
+    const removed = blocklist.find((b) => b.id === id);
+    const res = await removeBlocklistEntry(id, blocklist);
+    if (res.error) {
+      showToast(`Couldn't remove entry: ${res.error}`);
+      return;
+    }
+    if (removed) {
+      logAdminActivity({
+        actorEmail: member.email,
+        actionType: 'SECURITY_SETTINGS',
+        entityType: 'settings',
+        entityId: removed.value,
+        actionSummary: `Unblocked ${removed.type} ${removed.value}`,
+      });
+    }
     showToast('Removed entry from blocklist.');
+    void reloadSecurityData();
   };
 
-  const handleQuickBlockCustomer = (order: Order) => {
+  const handleQuickBlockCustomer = async (order: Order) => {
     if (confirm(`Block phone number ${order.customerPhone} and customer email ${order.customerEmail}?`)) {
-      const entry1 = buildBlocklistEntry(
-        'PHONE',
-        order.customerPhone,
-        `Flagged from high-risk order #${order.orderNumber}`,
-        '1'
+      const reason = `Flagged from high-risk order #${order.orderNumber}`;
+      const res = await addBlocklistEntries(
+        [
+          buildBlocklistEntry('PHONE', order.customerPhone, reason, member.email),
+          buildBlocklistEntry('EMAIL', order.customerEmail, reason, member.email),
+        ],
+        blocklist
       );
-      const entry2 = buildBlocklistEntry(
-        'EMAIL',
-        order.customerEmail,
-        `Flagged from high-risk order #${order.orderNumber}`,
-        '2'
-      );
-
-      const updated = [entry1, entry2, ...blocklist];
-      setBlocklist(updated);
-      saveBlocklist(updated);
-      showToast(`Customer for order #${order.orderNumber} blacklisted.`);
+      if (res.error) {
+        showToast(`Couldn't block customer: ${res.error}`);
+        return;
+      }
+      logAdminActivity({
+        actorEmail: member.email,
+        actionType: 'SECURITY_SETTINGS',
+        entityType: 'order',
+        entityId: order.orderNumber,
+        actionSummary: `Blocked customer ${order.customerPhone} / ${order.customerEmail} from order #${order.orderNumber}`,
+        status: 'WARNING',
+      });
+      showToast(`Customer for order #${order.orderNumber} blocked.`);
+      void reloadSecurityData();
     }
   };
+
+  const reloadSecurityData = useCallback(async () => {
+    const [a, l, b] = await Promise.all([fetchAuditLogs(), fetchLoginHistory(), fetchBlocklist()]);
+    setAuditLogs(a.logs);
+    setLoginSessions(l.sessions);
+    setBlocklist(b.entries);
+    const cutoff = Date.now() - 15 * 60 * 1000;
+    setRecentFailures(
+      l.sessions.filter(
+        (x) => ['FAILED', 'FAILED_2FA', 'LOCKED'].includes(x.status) && new Date(x.timestamp).getTime() > cutoff
+      ).length
+    );
+    setLoadError(a.error || l.error || b.error || null);
+  }, []);
+
+  useEffect(() => {
+     
+    void reloadSecurityData();
+  }, [reloadSecurityData]);
 
   // ─── 5. DATABASE BACKUP & RECOVERY STATE ────────────────────────────────────
   const [restorePoints, setRestorePoints] = useState(() => getLocalRestorePoints());
@@ -347,27 +413,65 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
     reader.readAsText(file);
   };
 
-  const handleExecuteRestore = () => {
-    if (!uploadedSnapshot) return;
+  /**
+   * Restores PRODUCTS from a snapshot by merging: products in the snapshot are
+   * re-created or overwritten with the snapshot version; products that exist now
+   * but not in the snapshot are left alone. Nothing is deleted. A JSON backup of
+   * the current state is downloaded first so the restore itself can be undone.
+   */
+  const restoreProductsFromSnapshot = (snapshot: DatabaseBackupSnapshot, label: string) => {
+    const snapProducts = (snapshot.data.products || []) as Product[];
+    const valid = snapProducts.filter((p) => p && typeof p === 'object' && p.name && p.img);
+    if (valid.length === 0) {
+      showToast('This snapshot has no products to restore.');
+      return;
+    }
+    const existingIds = new Set(products.map((p) => p.id));
+    const toUpdate = valid.filter((p) => existingIds.has(p.id));
+    const toAdd = valid.filter((p) => !existingIds.has(p.id));
     if (
-      confirm(
-        `Are you sure you want to restore from snapshot "${snapshotFileName}"?\n\n` +
-          `Records to be restored:\n` +
-          `• Products: ${uploadedSnapshot.metadata.counts.products}\n` +
-          `• Orders: ${uploadedSnapshot.metadata.counts.orders}\n` +
-          `• Coupons: ${uploadedSnapshot.metadata.counts.coupons}\n` +
-          `• Banners: ${uploadedSnapshot.metadata.counts.heroSlides}`
+      !confirm(
+        `Restore products from ${label}?\n\n` +
+          `• ${toUpdate.length} existing product(s) will be overwritten with the snapshot version\n` +
+          `• ${toAdd.length} missing product(s) will be re-created\n` +
+          `• Products not in the snapshot are kept as they are (nothing is deleted)\n` +
+          `• Orders, coupons and settings are NOT changed\n\n` +
+          `A backup of the current catalog downloads first.`
       )
     ) {
-      // Create automatic safety backup point first
-      handleCreateRestorePoint();
-
-      // Reset catalog to seeded default / snapshot
-      resetToDefaultCatalog();
-      showToast('Database restore simulation complete! Data safely refreshed.');
-      setUploadedSnapshot(null);
-      setSnapshotFileName(null);
+      return;
     }
+    handleDownloadJsonBackup();
+    toUpdate.forEach((p) => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { id, slug, createdAt, ...fields } = p;
+      updateProduct(id, fields);
+    });
+    toAdd.forEach((p) => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { id, slug, rating, reviewsCount, totalSold, createdAt, ...input } = p;
+      addProduct(input);
+    });
+    logAdminActivity({
+      actorEmail: member.email,
+      actionType: 'SYSTEM_CONFIG',
+      entityType: 'system',
+      actionSummary: `Restored products from ${label}: ${toUpdate.length} overwritten, ${toAdd.length} re-created`,
+      status: 'WARNING',
+      details: { overwritten: toUpdate.map((p) => p.id), recreated: toAdd.map((p) => p.name) },
+    });
+    showToast(`Restored ${toUpdate.length + toAdd.length} products from ${label}.`);
+  };
+
+  const handleExecuteRestore = () => {
+    if (!uploadedSnapshot) return;
+    if (!isSuper) {
+      showToast('Only a Super Admin can restore data.');
+      return;
+    }
+    restoreProductsFromSnapshot(uploadedSnapshot, `"${snapshotFileName}"`);
+    setUploadedSnapshot(null);
+    setSnapshotFileName(null);
   };
 
   return (
@@ -404,6 +508,7 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
           )}
         </button>
 
+        {canManage && (<>
         <button
           onClick={() => setSubTab('2fa')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
@@ -421,7 +526,7 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
                 : 'bg-gray-100 text-gray-500'
             }`}
           >
-            {twoFactorConfig.isEnabled ? 'ACTIVE' : 'OFF'}
+            {isRbac ? 'PER ADMIN' : twoFactorConfig.isEnabled ? 'ACTIVE' : 'OFF'}
           </span>
         </button>
 
@@ -453,7 +558,14 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
           <Icon name="refresh" className="w-4 h-4" />
           <span>Database Backup &amp; Recovery</span>
         </button>
+        </>)}
       </div>
+
+      {loadError && (
+        <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
+          Some security data couldn't be loaded: {loadError}. If you just ran the setup, sign out and back in.
+        </div>
+      )}
 
       {/* ───────────────────────────────────────────────────────────────────────
           TAB 1: ACTIVITY AUDIT LOGS
@@ -502,6 +614,7 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
                 <Icon name="archive" className="w-3.5 h-3.5" />
                 <span>Export CSV</span>
               </button>
+              {!isRbac && (
               <button
                 onClick={handleClearLogs}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 text-xs font-semibold text-red-600 hover:bg-red-50 transition cursor-pointer"
@@ -509,6 +622,16 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
                 <Icon name="trash" className="w-3.5 h-3.5" />
                 <span>Purge Trail</span>
               </button>
+              )}
+              {isRbac && (
+                <button
+                  onClick={() => void reloadSecurityData()}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition cursor-pointer"
+                >
+                  <Icon name="refresh" className="w-3.5 h-3.5" />
+                  <span>Refresh</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -568,6 +691,9 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
                           </td>
                           <td className="py-3 px-4 text-gray-600 whitespace-nowrap">
                             {log.actorEmail}
+                            {log.actorRole && (
+                              <div className="text-[10px] text-gray-400">{log.actorRole.replace('_', ' ')}</div>
+                            )}
                           </td>
                           <td className="py-3 px-4 text-gray-500 whitespace-nowrap text-[11px]">
                             <div>{log.ipAddress}</div>
@@ -663,7 +789,7 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
                   </span>
                 </div>
                 <p className="text-xs text-emerald-800 mt-0.5">
-                  Logged in as <strong>admin@craftyoursole.in</strong> · IP: 49.36.128.45 · Bengaluru, KA, India
+                  Signed in as <strong>{member.email}</strong>
                 </p>
               </div>
             </div>
@@ -672,7 +798,7 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
               onClick={handleTerminateOthers}
               className="px-4 py-2 rounded-xl bg-white border border-red-200 text-red-600 hover:bg-red-50 font-bold text-xs shadow-xs transition cursor-pointer"
             >
-              Terminate All Other Sessions
+              {isRbac ? 'Sign Out My Other Devices' : 'Terminate All Other Sessions'}
             </button>
           </div>
 
@@ -712,11 +838,18 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                             session.status === 'SUCCESS'
                               ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                              : 'bg-rose-50 text-rose-800 border-rose-200'
+                              : session.status === 'CHALLENGE_2FA' || session.status === 'SIGNED_OUT'
+                                ? 'bg-gray-50 text-gray-700 border-gray-200'
+                                : 'bg-rose-50 text-rose-800 border-rose-200'
                           }`}
                         >
-                          {session.status}
+                          {session.status.replace('_', ' ')}
                         </span>
+                        {session.reason && (
+                          <div className="text-[10px] text-gray-400 mt-0.5 max-w-[160px] truncate" title={session.reason}>
+                            {session.reason}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-semibold text-gray-900">
                         {session.deviceInfo}
@@ -749,7 +882,9 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
       {/* ───────────────────────────────────────────────────────────────────────
           TAB 3: TWO-FACTOR AUTHENTICATION (2FA)
       ──────────────────────────────────────────────────────────────────────── */}
-      {subTab === '2fa' && (
+      {canManage && subTab === '2fa' && isRbac && <TwoFactorPanel showToast={showToast} showTeam={isSuper} />}
+
+      {canManage && subTab === '2fa' && !isRbac && (
         <div className="space-y-6">
           {/* Main 2FA Switch Card */}
           <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs flex flex-wrap items-center justify-between gap-6">
@@ -887,7 +1022,7 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
                   />
                   <button
                     onClick={handleTestVerifyCode}
-                    className="px-5 py-2.5 bg-primary hover:bg-[#8a2600] text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
+                    className="px-5 py-2.5 bg-primary hover:bg-[#5E0018] text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
                   >
                     Test Verify
                   </button>
@@ -960,7 +1095,7 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
       {/* ───────────────────────────────────────────────────────────────────────
           TAB 4: FRAUD DETECTION ENGINE
       ──────────────────────────────────────────────────────────────────────── */}
-      {subTab === 'fraud' && (
+      {canManage && subTab === 'fraud' && (
         <div className="space-y-6">
           {/* Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -1168,7 +1303,7 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
 
               <button
                 type="submit"
-                className="px-4 py-2 bg-primary hover:bg-[#8a2600] text-white text-xs font-bold rounded-lg transition cursor-pointer shadow-xs"
+                className="px-4 py-2 bg-primary hover:bg-[#5E0018] text-white text-xs font-bold rounded-lg transition cursor-pointer shadow-xs"
               >
                 Add to Blocklist
               </button>
@@ -1219,7 +1354,7 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
       {/* ───────────────────────────────────────────────────────────────────────
           TAB 5: DATABASE BACKUP & RECOVERY CONTROLS
       ──────────────────────────────────────────────────────────────────────── */}
-      {subTab === 'backup' && (
+      {canManage && subTab === 'backup' && (
         <div className="space-y-6">
           {/* Export Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1240,7 +1375,7 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
               <div className="pt-2">
                 <button
                   onClick={handleDownloadJsonBackup}
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-primary hover:bg-[#8a2600] text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-primary hover:bg-[#5E0018] text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
                 >
                   <Icon name="archive" className="w-4 h-4" />
                   <span>Download Complete JSON Backup</span>
@@ -1280,10 +1415,10 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
               <div>
                 <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
                   <span className="text-lg">🔄</span>
-                  Restore Point Recovery Simulator &amp; Importer
+                  Restore Products from a Backup
                 </h3>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  Import a previously exported JSON database snapshot or roll back to an automated local safety checkpoint.
+                  Restores products only, by merging: snapshot products are re-created or overwritten, nothing is deleted, and orders are never touched. Super Admin only. For a full database restore use Supabase's own backups (Dashboard → Database → Backups).
                 </p>
               </div>
 
@@ -1331,7 +1466,7 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
                     onClick={handleExecuteRestore}
                     className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-lg transition cursor-pointer shadow-xs"
                   >
-                    Run Safe Restore
+                    Restore products
                   </button>
                 </div>
               )}
@@ -1361,10 +1496,14 @@ export function SecuritySection({ showToast }: SecuritySectionProps) {
                       </div>
                       <button
                         onClick={() => {
-                          if (confirm(`Roll back database state to checkpoint from ${new Date(pt.date).toLocaleTimeString()}?`)) {
-                            resetToDefaultCatalog();
-                            showToast(`Restored database to checkpoint ${pt.id}`);
+                          if (!isSuper) {
+                            showToast('Only a Super Admin can restore data.');
+                            return;
                           }
+                          restoreProductsFromSnapshot(
+                            pt.snapshot,
+                            `checkpoint ${new Date(pt.date).toLocaleString('en-IN')}`
+                          );
                         }}
                         className="px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-bold text-gray-700 hover:bg-white cursor-pointer"
                       >

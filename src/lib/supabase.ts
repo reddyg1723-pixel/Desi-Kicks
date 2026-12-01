@@ -369,6 +369,15 @@ export async function deductVariantStockInSupabase(
 ): Promise<boolean> {
   if (!supabase || items.length === 0) return false;
   try {
+    // Preferred: server-side function (works after the Phase 3 lockdown, where
+    // customers can no longer edit product rows directly).
+    const { error: rpcError } = await supabase.rpc('deduct_stock', { p_items: items });
+    if (!rpcError) return true;
+    if (!isMissingFunction(rpcError)) {
+      console.warn('[Supabase] deduct_stock error:', rpcError.message);
+      return false;
+    }
+    // Fallback for databases that don't have the function yet.
     for (const item of items) {
       const targetId = await resolveProductId(item.productId);
       if (!targetId) continue;
@@ -590,6 +599,29 @@ function mapRowToOrder(row: Record<string, unknown>): Order {
   };
 }
 
+function isMissingFunction(error: { code?: string; message?: string }): boolean {
+  return error.code === 'PGRST202' || /could not find the function/i.test(error.message || '');
+}
+
+/**
+ * Customer order lookup through the customer_orders() database function, which
+ * only returns that customer's orders. Returns null if the function isn't
+ * installed yet, so callers can fall back to the old direct query.
+ */
+async function customerOrdersViaRpc(contact: { email?: string; phone?: string }): Promise<Order[] | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('customer_orders', {
+    p_email: contact.email ?? null,
+    p_phone: contact.phone ?? null,
+  });
+  if (error) {
+    if (isMissingFunction(error)) return null;
+    console.warn('[Supabase] customer_orders error:', error.message);
+    return [];
+  }
+  return (data || []).map(mapRowToOrder);
+}
+
 /**
  * Fetch all customer orders from Supabase (for Admin)
  */
@@ -615,6 +647,8 @@ export async function getAllOrdersFromSupabase(): Promise<Order[]> {
 export async function getCustomerOrdersFromSupabase(email: string): Promise<Order[]> {
   if (!supabase || !email) return [];
   try {
+    const viaRpc = await customerOrdersViaRpc({ email });
+    if (viaRpc) return viaRpc;
     const { data, error } = await supabase
       .from('orders')
       .select('*')
@@ -637,6 +671,8 @@ export async function getCustomerOrdersByPhoneFromSupabase(phone: string): Promi
   const last10 = phone.replace(/\D/g, '').slice(-10);
   if (!supabase || last10.length !== 10) return [];
   try {
+    const viaRpc = await customerOrdersViaRpc({ phone: last10 });
+    if (viaRpc) return viaRpc;
     const { data, error } = await supabase
       .from('orders')
       .select('*')
@@ -882,7 +918,7 @@ export async function updateReturnExchangeStatusInSupabase(
 }
 
 /**
- * Fetch hero slides from Supabase
+ * Fetch hero slides (all pages) from Supabase
  */
 export async function getHeroSlidesFromSupabase(): Promise<HeroSlide[]> {
   if (!supabase) return [];
@@ -894,23 +930,37 @@ export async function getHeroSlidesFromSupabase(): Promise<HeroSlide[]> {
 
     if (error || !data || data.length === 0) return [];
 
+    const opt = (v: unknown) => (v === null || v === undefined || v === '' ? undefined : String(v));
     return data.map((s) => ({
       id: String(s.id),
-      isFullBanner: true,
-      scriptText: s.tag ? String(s.tag) : undefined,
-      title: String(s.title),
-      subtitle: String(s.subtitle),
-      ctaText: s.button_label ? String(s.button_label) : 'Explore Collection',
-      to: String(s.target_path || '/collections'),
+      page: opt(s.page) || 'home',
+      isFullBanner: s.is_full_banner === undefined || s.is_full_banner === null ? true : Boolean(s.is_full_banner),
+      scriptText: opt(s.tag),
+      title: opt(s.title),
+      subtitle: opt(s.subtitle),
+      ctaText: opt(s.button_label),
+      to: s.target_path === null || s.target_path === undefined ? '/collections' : String(s.target_path),
       img: String(s.desktop_img),
-      mobileImg: String(s.mobile_img || s.desktop_img),
-      alt: `${s.title} - ${s.subtitle}`,
+      imgWebp: opt(s.desktop_img_webp),
+      mobileImg: opt(s.mobile_img),
+      mobileImgWebp: opt(s.mobile_img_webp),
+      alt: opt(s.alt_text) ?? [s.title, s.subtitle].filter(Boolean).join(' - '),
       isActive: Boolean(s.is_active),
     }));
   } catch (err) {
     console.warn('[Supabase] getHeroSlides exception:', err);
     return [];
   }
+}
+
+/**
+ * True when hero_slides has the per-page columns added by
+ * supabase/migrations/20261202_04_hero_banners_per_page.sql.
+ */
+export async function checkHeroSlidesPageColumn(): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase.from('hero_slides').select('page').limit(1);
+  return !error;
 }
 
 /**
@@ -921,23 +971,46 @@ export async function saveHeroSlideToSupabase(
   displayOrder: number = 1
 ): Promise<boolean> {
   if (!supabase) return false;
+  const page = slide.page || 'home';
+  const base = {
+    id: slide.id,
+    title: slide.title || null,
+    subtitle: slide.subtitle || null,
+    tag: slide.scriptText || null,
+    desktop_img: slide.img,
+    mobile_img: slide.mobileImg || null,
+    target_path: slide.to ?? '',
+    button_label: slide.ctaText || null,
+    is_active: slide.isActive ?? true,
+    display_order: displayOrder,
+  };
   try {
     const { error } = await supabase.from('hero_slides').upsert(
       {
-        id: slide.id,
-        title: slide.title || 'STEP INTO TIMELESS STYLE',
-        subtitle: slide.subtitle || 'RETRO SNEAKERS. EVERYDAY CHARACTER.',
-        tag: slide.scriptText || null,
-        desktop_img: slide.img,
-        mobile_img: slide.mobileImg || slide.img,
-        target_path: slide.to || '/collections',
-        button_label: slide.ctaText || 'Explore Collection',
-        is_active: slide.isActive ?? true,
-        display_order: displayOrder,
+        ...base,
+        page,
+        alt_text: slide.alt || null,
+        is_full_banner: slide.isFullBanner ?? true,
+        desktop_img_webp: slide.imgWebp || null,
+        mobile_img_webp: slide.mobileImgWebp || null,
       },
       { onConflict: 'id' }
     );
-    return !error;
+    if (!error) return true;
+
+    // Database not upgraded yet (per-page columns missing): homepage slides can
+    // still be saved in the old shape, other pages cannot.
+    if (page !== 'home') return false;
+    const { error: legacyError } = await supabase.from('hero_slides').upsert(
+      {
+        ...base,
+        title: base.title || '',
+        subtitle: base.subtitle || '',
+        mobile_img: base.mobile_img || slide.img,
+      },
+      { onConflict: 'id' }
+    );
+    return !legacyError;
   } catch (err) {
     console.warn('[Supabase] saveHeroSlide exception:', err);
     return false;

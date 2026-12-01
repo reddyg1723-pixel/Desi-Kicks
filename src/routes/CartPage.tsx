@@ -327,7 +327,7 @@ function EmptyBag({ onShop }: { onShop: () => void }) {
         <button
           type="button"
           onClick={onShop}
-          className="mt-7 inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-8 text-sm font-semibold text-white transition-colors hover:bg-[#8A2600]"
+          className="mt-7 inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-8 text-sm font-semibold text-white transition-colors hover:bg-[#5E0018]"
         >
           Find your pair
           <Icon name="chevron_right" className="h-4 w-4" />
@@ -681,7 +681,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
             <button
               type="button"
               onClick={handleViewOrders}
-              className="h-12 flex-1 cursor-pointer rounded-xl bg-primary text-sm font-semibold text-white hover:bg-[#8A2600]"
+              className="h-12 flex-1 cursor-pointer rounded-xl bg-primary text-sm font-semibold text-white hover:bg-[#5E0018]"
             >
               View my orders
             </button>
@@ -844,7 +844,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
           <button
             type="button"
             onClick={() => goToStep('details')}
-            className="mt-5 h-12 w-full cursor-pointer rounded-xl bg-primary text-sm font-semibold text-white transition-colors hover:bg-[#8A2600]"
+            className="mt-5 h-12 w-full cursor-pointer rounded-xl bg-primary text-sm font-semibold text-white transition-colors hover:bg-[#5E0018]"
           >
             Checkout
           </button>
@@ -853,7 +853,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
             type="button"
             onClick={handlePlaceOrder}
             disabled={isPlacingOrder}
-            className="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white transition-colors hover:bg-[#8A2600] disabled:opacity-70"
+            className="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white transition-colors hover:bg-[#5E0018] disabled:opacity-70"
           >
             {isPlacingOrder && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />}
             {isPlacingOrder ? 'Placing order…' : `Place order · ${formatINR(finalTotal)}`}

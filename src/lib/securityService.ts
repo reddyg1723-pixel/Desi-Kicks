@@ -5,6 +5,7 @@ import type {
   DatabaseBackupSnapshot,
 } from '../types/security';
 import { supabase, isSupabaseConfigured } from './supabase';
+import { isRbacActive } from './adminAuth';
 import { generateBase32Secret, getOtpAuthUrl, generateEmergencyBackupCodes, verifyTotpCode } from './totp';
 
 // ─── Default Seeded Audit Logs ────────────────────────────────────────────────
@@ -179,10 +180,31 @@ export async function logAdminActivity(
     entityId: entry.entityId,
     actionSummary: entry.actionSummary,
     details: entry.details || {},
-    ipAddress: '49.36.128.45', // simulated admin client IP
+    ipAddress: undefined, // stamped by the database (real client IP) when RBAC is active
     deviceAgent: env.full,
     status: entry.status || 'SUCCESS',
   };
+
+  // Per-person mode: the database is the source of truth. Actor e-mail, role,
+  // IP and time are stamped server-side and entries can't be edited or purged.
+  if (isRbacActive() && supabase) {
+    try {
+      await supabase.from('audit_logs').insert([
+        {
+          actor_email: newLog.actorEmail,
+          action_type: newLog.actionType,
+          entity_type: newLog.entityType,
+          entity_id: newLog.entityId,
+          action_summary: newLog.actionSummary,
+          details: newLog.details,
+          status: newLog.status,
+        },
+      ]);
+    } catch {
+      // ignore
+    }
+    return newLog;
+  }
 
   try {
     const current = getAuditLogs();
@@ -263,18 +285,53 @@ export function getLoginHistory(): LoginSecuritySession[] {
 
 export function recordLoginAttempt(
   userEmail: string,
-  status: 'SUCCESS' | 'FAILED'
+  status: LoginSecuritySession['status'],
+  reason?: string
 ): LoginSecuritySession {
   const env = parseClientEnvironment();
+  if (isRbacActive() && supabase) {
+    void supabase
+      .rpc('admin_record_login', {
+        p_email: userEmail,
+        p_status: status,
+        p_device: `${env.os} · ${env.browser}`,
+        p_browser: env.browser,
+        p_os: env.os,
+        p_reason: reason ?? null,
+      })
+      .then(({ error }) => {
+        if (error) console.warn('Could not record login attempt:', error.message);
+      });
+    if (status === 'SUCCESS') {
+      void logAdminActivity({
+        actorEmail: userEmail,
+        actionType: 'AUTH_EVENT',
+        entityType: 'auth',
+        actionSummary: `Signed in from ${env.full}`,
+        details: { os: env.os, browser: env.browser },
+      });
+    }
+    return {
+      id: `sess-${Date.now()}`,
+      userEmail,
+      timestamp: new Date().toISOString(),
+      ipAddress: '',
+      deviceInfo: `${env.os} · ${env.browser}`,
+      browser: env.browser,
+      os: env.os,
+      locationCity: '',
+      status,
+    };
+  }
   const session: LoginSecuritySession = {
     id: `sess-${Date.now()}`,
     userEmail,
     timestamp: new Date().toISOString(),
-    ipAddress: '49.36.128.45',
+    ipAddress: '',
     deviceInfo: `${env.os} Device · ${env.browser}`,
     browser: env.browser,
     os: env.os,
-    locationCity: 'Bengaluru, KA, India',
+    locationCity: '',
     status,
     isCurrentSession: status === 'SUCCESS',
   };
@@ -418,11 +475,6 @@ export async function verifyAdmin2FA(
   // 2. Check standard 6-digit TOTP
   const isValidTotp = await verifyTotpCode(clean, config.secretKey);
   if (isValidTotp) {
-    return { success: true };
-  }
-
-  // Demo convenience code: if user enters '123456', permit in local dev test
-  if (clean === '123456') {
     return { success: true };
   }
 

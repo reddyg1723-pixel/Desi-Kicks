@@ -9,8 +9,10 @@ interface AdminSidebarProps {
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (v: boolean) => void;
   adminUser: string;
+  adminRoleLabel?: string;
   onLogout: () => void;
-  onAddProduct: () => void;
+  /** Omitted when the current role can't add products. */
+  onAddProduct?: () => void;
 }
 
 export function AdminSidebar({
@@ -19,6 +21,7 @@ export function AdminSidebar({
   sidebarCollapsed,
   setSidebarCollapsed,
   adminUser,
+  adminRoleLabel = 'Administrator',
   onLogout,
   onAddProduct,
 }: AdminSidebarProps) {
@@ -69,7 +72,7 @@ export function AdminSidebar({
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 py-4 px-2 space-y-1">
+      <nav className="flex-1 py-4 px-2 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
           const isActive = activeSection === item.id;
           return (
@@ -104,17 +107,19 @@ export function AdminSidebar({
         })}
 
         {/* Add Product CTA */}
+        {onAddProduct && (
         <div className="pt-3">
           <button
             onClick={onAddProduct}
             title={sidebarCollapsed ? 'Add New Product' : undefined}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold bg-primary text-white hover:bg-[#8a2600] transition-colors cursor-pointer shadow-sm ${sidebarCollapsed ? 'justify-center' : ''
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold bg-primary text-white hover:bg-[#5E0018] transition-colors cursor-pointer shadow-sm ${sidebarCollapsed ? 'justify-center' : ''
               }`}
           >
             <span className="text-lg leading-none font-black shrink-0">+</span>
             {!sidebarCollapsed && <span>Add Product</span>}
           </button>
         </div>
+        )}
       </nav>
 
       {/* Footer — user & logout */}
@@ -126,7 +131,7 @@ export function AdminSidebar({
             </div>
             <div className="min-w-0">
               <p className="text-xs font-semibold text-gray-800 truncate">{adminUser}</p>
-              <p className="text-[10px] text-gray-400">Administrator</p>
+              <p className="text-[10px] text-gray-400">{adminRoleLabel}</p>
             </div>
           </div>
         )}

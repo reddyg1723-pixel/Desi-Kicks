@@ -228,7 +228,7 @@ export function AddProductModal({
               Cancel
             </button>
             <button type="submit"
-              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-[#8a2600] text-white text-sm font-bold shadow-sm transition cursor-pointer">
+              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-sm font-bold shadow-sm transition cursor-pointer">
               Publish Product →
             </button>
           </div>
@@ -435,7 +435,7 @@ export function EditProductModal({
               Cancel
             </button>
             <button type="submit"
-              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-[#8a2600] text-white text-sm font-bold shadow-sm transition cursor-pointer">
+              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-sm font-bold shadow-sm transition cursor-pointer">
               Save Changes ✓
             </button>
           </div>

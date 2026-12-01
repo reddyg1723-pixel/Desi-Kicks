@@ -8,6 +8,7 @@ interface AdminHeaderProps {
   heroSlidesCount: number;
   activeHeroSlidesCount: number;
   totalRevenue: number;
+  showRevenue?: boolean;
   maintenanceMode?: boolean;
   onToggleMaintenanceMode?: () => void;
   onNavigateHome: () => void;
@@ -20,6 +21,7 @@ export function AdminHeader({
   heroSlidesCount,
   activeHeroSlidesCount,
   totalRevenue,
+  showRevenue = true,
   maintenanceMode = false,
   onToggleMaintenanceMode,
   onNavigateHome,
@@ -42,7 +44,13 @@ export function AdminHeader({
                       ? 'Footer & Navigation CMS'
                       : activeSection === 'security'
                         ? 'Security & Audit Controls'
-                        : 'Hero Banners & Carousel'}
+                        : activeSection === 'finance'
+                          ? 'Finance & Accounts'
+                          : activeSection === 'team'
+                            ? 'Team & Roles'
+                            : activeSection === 'account'
+                              ? 'My Account'
+                            : 'Hero Banners & Carousel'}
         </h1>
         <p className="text-xs text-gray-400">
           {activeSection === 'dashboard' && 'Sales overview and key metrics'}
@@ -53,6 +61,9 @@ export function AdminHeader({
           {activeSection === 'banners' && `${heroSlidesCount} banners (${activeHeroSlidesCount} live on homepage)`}
           {activeSection === 'footer' && 'Live edit footer navigation, links, social profiles, and legal disclaimers'}
           {activeSection === 'security' && 'Merchant audit trails, 2FA guard, session monitor, fraud engine & database recovery'}
+          {activeSection === 'finance' && 'Revenue, profit & loss, COD/prepaid tracking, GST and expense logs'}
+          {activeSection === 'team' && 'Invite admins and choose what each person can access'}
+          {activeSection === 'account' && 'Your 2FA, password, devices and sign-in history'}
         </p>
       </div>
 
@@ -75,12 +86,14 @@ export function AdminHeader({
           </button>
         )}
 
+        {showRevenue && (
         <div className="hidden sm:block text-right">
           <p className="text-[11px] text-gray-400">Gross Revenue</p>
           <p className="font-extrabold text-gray-900 text-sm">
             ₹{totalRevenue.toLocaleString('en-IN')}
           </p>
         </div>
+        )}
         <button
           onClick={onNavigateHome}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 text-xs font-medium transition cursor-pointer"

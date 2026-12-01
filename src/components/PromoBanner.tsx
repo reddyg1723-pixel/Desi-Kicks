@@ -20,7 +20,7 @@ export function PromoBanner() {
           </p>
           <Link
             to="/collections"
-            className="bg-primary hover:bg-[#8A2600] text-white px-8 py-3 md:px-10 md:py-3.5 rounded-full font-bold transition-all uppercase tracking-widest text-xs md:text-sm shadow-xl ring-2 ring-white/20 hover:ring-white/40 cursor-pointer"
+            className="bg-primary hover:bg-[#5E0018] text-white px-8 py-3 md:px-10 md:py-3.5 rounded-full font-bold transition-all uppercase tracking-widest text-xs md:text-sm shadow-xl ring-2 ring-white/20 hover:ring-white/40 cursor-pointer"
           >
             Explore All Collections →
           </Link>

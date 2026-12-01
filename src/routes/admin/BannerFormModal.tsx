@@ -1,10 +1,18 @@
+/* eslint-disable react-refresh/only-export-components */
 import React, { useState, useMemo } from 'react';
 import { ImageUploadField } from './ImageUploadField';
 import { inputCls } from './adminTypes';
 import { useProductCatalog } from '../../context/ProductContext';
 import { Dropdown, type DropdownOption } from '../../components/ui/Dropdown';
+import { getHeroPageMeta, HERO_LAYOUT_HINTS } from '../../constants/heroPages';
 
 export type BannerFormData = {
+  /** Storefront page this banner belongs to (see HERO_PAGES). */
+  page: string;
+  scriptText: string;
+  title: string;
+  subtitle: string;
+  ctaText: string;
   to: string;
   img: string;
   imgWebp: string;
@@ -14,6 +22,24 @@ export type BannerFormData = {
   isFullBanner: boolean;
   isActive: boolean;
 };
+
+export function emptyBannerForm(page: string): BannerFormData {
+  return {
+    page,
+    scriptText: '',
+    title: '',
+    subtitle: '',
+    ctaText: '',
+    to: page === 'home' ? '/collections' : '',
+    img: '',
+    imgWebp: '',
+    mobileImg: '',
+    mobileImgWebp: '',
+    alt: '',
+    isFullBanner: true,
+    isActive: true,
+  };
+}
 
 interface BannerFormModalProps {
   isOpen: boolean;
@@ -33,6 +59,9 @@ export function BannerFormModal({
   onClose,
 }: BannerFormModalProps) {
   const { activeProducts } = useProductCatalog();
+  const pageMeta = getHeroPageMeta(bannerFormData.page);
+  const sizeHints = HERO_LAYOUT_HINTS[pageMeta.layout];
+  const isHome = pageMeta.id === 'home';
 
   // Predefined site links grouped by department and customer service
   const destinationOptions = useMemo<DropdownOption[]>(() => {
@@ -128,7 +157,8 @@ export function BannerFormModal({
               {editingBannerId ? 'Edit Hero Banner Slide' : 'Add New Hero Banner Slide'}
             </h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              Changes will sync immediately to the homepage hero carousel
+              Banner for: <strong className="text-gray-800">{pageMeta.label}</strong>{' '}
+              <span className="font-mono text-[11px] text-gray-400">({pageMeta.path})</span>
             </p>
           </div>
           <button
@@ -148,22 +178,22 @@ export function BannerFormModal({
             </p>
             <div className="space-y-4">
               <ImageUploadField
-                label="Desktop Landscape Hero Banner (16:9)"
+                label="Desktop Banner Image"
                 value={bannerFormData.img}
                 onChange={(url) => setBannerFormData({ ...bannerFormData, img: url })}
                 folder="hero"
                 required
-                helperText="Recommended: 1672 × 941px or 1920 × 1080px (16:9 widescreen desktop ratio)."
+                helperText={`Recommended: ${sizeHints.desktop}`}
               />
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <ImageUploadField
-                  label="Mobile Portrait Banner (9:16 Optional)"
+                  label="Mobile Banner Image (Optional)"
                   value={bannerFormData.mobileImg}
                   onChange={(url) => setBannerFormData({ ...bannerFormData, mobileImg: url })}
                   folder="hero"
                   compact
-                  helperText="Recommended: 941 × 1672px or 1080 × 1920px (9:16 mobile portrait ratio)."
+                  helperText={`Recommended: ${sizeHints.mobile}`}
                 />
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
@@ -185,8 +215,10 @@ export function BannerFormModal({
               {/* Live preview inside modal */}
               {bannerFormData.img && (
                 <div className="p-3 bg-gray-50 rounded-xl border border-gray-200">
-                  <p className="text-xs font-bold text-gray-700 mb-2">Live Slide Preview (Desktop 16:9)</p>
-                  <div className="relative aspect-video w-full rounded-lg overflow-hidden bg-black/10 border border-gray-200">
+                  <p className="text-xs font-bold text-gray-700 mb-2">Live Slide Preview (Desktop)</p>
+                  <div className={`relative w-full ${
+                    pageMeta.layout === 'home' ? 'aspect-video' : pageMeta.layout === 'login' ? 'aspect-[3/4] max-w-xs mx-auto' : 'aspect-[2.4/1]'
+                  } rounded-lg overflow-hidden bg-black/10 border border-gray-200`}>
                     <img
                       src={bannerFormData.img}
                       alt={bannerFormData.alt || "Preview"}
@@ -197,6 +229,64 @@ export function BannerFormModal({
                       }}
                     />
                   </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Section: Banner text */}
+          <div className="border-t border-gray-100 pt-5">
+            <p className="text-xs font-bold text-primary uppercase tracking-wider mb-1">
+              Banner Text (Optional)
+            </p>
+            <p className="text-[11px] text-gray-500 mb-3">
+              {isHome
+                ? 'Shown on the homepage only when "Full-Bleed Banner" is off. Full-bleed banners show just the image.'
+                : pageMeta.layout === 'login'
+                ? 'Shown as a caption over the image. Leave empty for an image only.'
+                : 'Shown over the image with a dark fade. Leave everything empty for an image-only banner.'}
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Small label / badge</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Men's Signature"
+                  value={bannerFormData.scriptText}
+                  onChange={(e) => setBannerFormData({ ...bannerFormData, scriptText: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Headline</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Handcrafted for every step"
+                  value={bannerFormData.title}
+                  onChange={(e) => setBannerFormData({ ...bannerFormData, title: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Subheading</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Retro low-tops with memory foam comfort"
+                  value={bannerFormData.subtitle}
+                  onChange={(e) => setBannerFormData({ ...bannerFormData, subtitle: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              {pageMeta.layout !== 'login' && (
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">Button text</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Explore Collection"
+                    value={bannerFormData.ctaText}
+                    onChange={(e) => setBannerFormData({ ...bannerFormData, ctaText: e.target.value })}
+                    className={inputCls}
+                  />
                 </div>
               )}
             </div>
@@ -244,11 +334,14 @@ export function BannerFormModal({
                       className={inputCls}
                       autoFocus
                     />
+                    {!isHome && (
+                      <p className="text-[11px] text-gray-400 mt-1">Leave empty if the banner should not link anywhere.</p>
+                    )}
                   </div>
                 ) : (
                   <p className="text-[11px] text-gray-500 mt-1.5 flex items-center justify-between">
                     <span>
-                      Active: <code className="bg-gray-100 text-gray-700 font-mono px-1 py-0.5 rounded text-[10px]">{bannerFormData.to || '/collections'}</code>
+                      Active: <code className="bg-gray-100 text-gray-700 font-mono px-1 py-0.5 rounded text-[10px]">{bannerFormData.to || (isHome ? '/collections' : 'no link')}</code>
                     </span>
                     <button
                       type="button"
@@ -285,6 +378,7 @@ export function BannerFormModal({
               3. Layout & Visibility
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {isHome && (
               <label className="flex items-center gap-3 p-3 bg-gray-50 border border-gray-200 rounded-xl cursor-pointer">
                 <input
                   type="checkbox"
@@ -297,6 +391,7 @@ export function BannerFormModal({
                   <p className="text-[11px] text-gray-400">Expanded layout matching hero container width</p>
                 </div>
               </label>
+              )}
 
               <label className="flex items-center gap-3 p-3 bg-gray-50 border border-gray-200 rounded-xl cursor-pointer">
                 <input
@@ -307,7 +402,9 @@ export function BannerFormModal({
                 />
                 <div>
                   <p className="text-xs font-bold text-gray-800">Active (Visible)</p>
-                  <p className="text-[11px] text-gray-400">Included in the live rotating carousel on homepage</p>
+                  <p className="text-[11px] text-gray-400">{pageMeta.layout === 'login'
+                      ? 'The first active banner is shown on the login page'
+                      : `Included in the live carousel on ${pageMeta.label}`}</p>
                 </div>
               </label>
             </div>
@@ -324,7 +421,7 @@ export function BannerFormModal({
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-[#8a2600] text-white text-sm font-bold shadow-sm transition cursor-pointer"
+              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-sm font-bold shadow-sm transition cursor-pointer"
             >
               {editingBannerId ? 'Save Changes ✓' : 'Add Banner Slide ✓'}
             </button>

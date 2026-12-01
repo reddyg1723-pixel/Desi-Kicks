@@ -489,7 +489,7 @@ export function ContactPage() {
             />
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-[#8A2600] text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors"
+              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors"
             >
               Submit Inquiry
             </button>
@@ -542,7 +542,7 @@ export function TrackOrderPage() {
             />
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-[#8A2600] text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
+              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
             >
               Check Status
             </button>

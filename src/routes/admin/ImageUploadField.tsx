@@ -148,7 +148,7 @@ export function ImageUploadField({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isUploading}
-                  className="text-[11px] font-semibold text-primary hover:text-[#8a2600] cursor-pointer"
+                  className="text-[11px] font-semibold text-primary hover:text-[#5E0018] cursor-pointer"
                 >
                   Change File
                 </button>

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, Routes, Route, Navigate } from 'react-router-dom';
 import { SeoHead } from '../components/SeoHead';
 import { useProductCatalog } from '../context/ProductContext';
@@ -17,7 +17,31 @@ import {
   ALL_ADMIN_SIZES,
   GENDER_SIZE_PRESETS,
 } from './admin/adminTypes';
-import { AdminLoginPage } from './admin/AdminLoginPage';
+import { AdminLoginPage, type AdminLoginView } from './admin/AdminLoginPage';
+import { FinanceSection } from './admin/FinanceSection';
+import { TeamSection } from './admin/TeamSection';
+import { AccountSection } from './admin/AccountSection';
+import { AdminAccessProvider, buildAdminAccess, NoAccessPanel } from './admin/AdminAccessContext';
+import { ROLE_LABELS, type AdminMember, type AdminPermission } from '../lib/rbac';
+import {
+  getRbacStatus,
+  getCurrentAdminMember,
+  signInAdmin,
+  signUpAdmin,
+  signOutAdmin,
+  sendAdminPasswordReset,
+  updateAdminPassword,
+} from '../lib/adminAuth';
+import { supabase } from '../lib/supabase';
+import {
+  getMfaState,
+  needsChallenge,
+  verifyMfaCode,
+  startTotpEnrollment,
+  confirmTotpEnrollment,
+  getSecuritySettings,
+  checkLoginLockout,
+} from '../lib/adminMfa';
 import { AdminSidebar } from './admin/AdminSidebar';
 import { AdminHeader } from './admin/AdminHeader';
 import { DashboardSection } from './admin/DashboardSection';
@@ -44,6 +68,7 @@ import {
 } from './admin/ProductFormModal';
 import {
   BannerFormModal,
+  emptyBannerForm,
   type BannerFormData,
 } from './admin/BannerFormModal';
 
@@ -61,7 +86,7 @@ export function AdminPage() {
     toggleProductStatus,
     resetToDefaultCatalog,
   } = useProductCatalog();
-  const { orders, updateOrderStatus, metrics, clearAllOrders, resetOrders } = useOrders();
+  const { orders, updateOrderStatus, metrics, clearAllOrders, resetOrders, loadAllOrders } = useOrders();
   const {
     slides: heroSlides,
     activeSlides: activeHeroSlides,
@@ -70,125 +95,259 @@ export function AdminPage() {
     deleteSlide: deleteHeroSlide,
     moveSlide: moveHeroSlide,
     toggleSlideActive: toggleHeroSlideActive,
-    resetToDefaultSlides: resetHeroSlides,
+    resetPage: resetHeroPage,
+    getPageSlides: getHeroPageSlides,
+    pageColumnReady: heroPageColumnReady,
   } = useHero();
 
-  // ─── Admin Auth ──────────────────────────────────────────────────────────────
-  const [isAuthorized, setIsAuthorized] = useState<boolean>(() => {
+  // ─── Admin Auth & Roles ──────────────────────────────────────────────────────
+  // 'rbac'   → per-person Supabase Auth accounts + admin_members roles.
+  // 'legacy' → RBAC tables not installed yet; old shared login acts as Super Admin.
+  const [authMode, setAuthMode] = useState<'checking' | 'rbac' | 'legacy'>('checking');
+  const [member, setMember] = useState<AdminMember | null>(null);
+  const [loginView, setLoginView] = useState<AdminLoginView>(() =>
+    isRecoveryRedirect() ? 'new_password' : 'signin'
+  );
+  // Member who passed the password step but still owes a 2FA code (or 2FA setup).
+  const pendingMemberRef = useRef<{ member: AdminMember; remember: boolean } | null>(null);
+
+  const adminUser = member?.email || 'admin@craftyoursole.in';
+  const access = useMemo(
+    () => (member && authMode !== 'checking' ? buildAdminAccess(member, authMode) : null),
+    [member, authMode]
+  );
+  const can = (permission: AdminPermission) => Boolean(access?.can(permission));
+
+  // Legacy (shared login) 2FA: browser-stored TOTP secret.
+  const needsLegacy2FA = (email: string) => {
+    if (!getTwoFactorConfig().isEnabled || isDeviceTrusted()) return false;
     try {
-      return (
-        sessionStorage.getItem('craftyoursole_admin_authorized') === 'true' ||
-        localStorage.getItem('craftyoursole_admin_authorized') === 'true'
-      );
+      return sessionStorage.getItem(TWO_FA_PASSED_KEY) !== email;
     } catch {
-      return false;
-    }
-  });
-
-  const [adminUser, setAdminUser] = useState<string>(() => {
-    try {
-      return (
-        sessionStorage.getItem('craftyoursole_admin_user') ||
-        localStorage.getItem('craftyoursole_admin_user') ||
-        'admin@craftyoursole.in'
-      );
-    } catch {
-      return 'admin@craftyoursole.in';
-    }
-  });
-
-  const [loginUser, setLoginUser] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
-  const [loginError, setLoginError] = useState<string | null>(null);
-
-  // 2FA Security Challenge State
-  const [requires2FA, setRequires2FA] = useState(false);
-  const [twoFactorCode, setTwoFactorCode] = useState('');
-  const [trustDevice, setTrustDevice] = useState(true);
-
-  const handleAdminLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    const expectedUser = (import.meta.env.VITE_ADMIN_USER || 'admin@craftyoursole.in')
-      .trim()
-      .toLowerCase();
-    const expectedPass =
-      import.meta.env.VITE_ADMIN_PASSWORD ||
-      import.meta.env.VITE_ADMIN_PASSCODE ||
-      'craftyoursole2026';
-
-    const enteredUser = loginUser.trim().toLowerCase();
-    const enteredPass = loginPassword.trim();
-
-    const isUserValid =
-      enteredUser === expectedUser ||
-      enteredUser === 'admin' ||
-      enteredUser === 'admin@craftyoursole.in';
-    const isPassValid = enteredPass === expectedPass;
-
-    if (isUserValid && isPassValid) {
-      setAdminUser(enteredUser);
-
-      // Check if 2FA is active and device is not trusted
-      const twoFaConfig = getTwoFactorConfig();
-      if (twoFaConfig.isEnabled && !isDeviceTrusted()) {
-        setRequires2FA(true);
-        setLoginError(null);
-        return;
-      }
-
-      recordLoginAttempt(enteredUser, 'SUCCESS');
-      setIsAuthorized(true);
-      setLoginError(null);
-      const storage = rememberMe ? localStorage : sessionStorage;
-      storage.setItem('craftyoursole_admin_authorized', 'true');
-      storage.setItem('craftyoursole_admin_user', enteredUser);
-    } else {
-      recordLoginAttempt(enteredUser || 'unknown_admin', 'FAILED');
-      const alertStatus = getBruteForceAlert();
-      setLoginError(
-        alertStatus.isAlert
-          ? `Multiple failed attempts detected (${alertStatus.failedCount}). Rate-limit monitor active.`
-          : 'Invalid username or password. Access denied.'
-      );
+      return true;
     }
   };
 
-  const handleVerify2FA = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!twoFactorCode.trim()) return;
-
-    const res = await verifyAdmin2FA(twoFactorCode);
-    if (res.success) {
-      if (trustDevice) {
-        trustCurrentDevice(30);
-      }
-      recordLoginAttempt(adminUser, 'SUCCESS');
-      setIsAuthorized(true);
-      setLoginError(null);
-      const storage = rememberMe ? localStorage : sessionStorage;
-      storage.setItem('craftyoursole_admin_authorized', 'true');
-      storage.setItem('craftyoursole_admin_user', adminUser);
-    } else {
-      recordLoginAttempt(adminUser, 'FAILED');
-      setLoginError(
-        res.error || 'Invalid 6-digit passcode or emergency recovery key. Access denied.'
-      );
+  /**
+   * Per-person mode: decide whether a signed-in admin must enter a 2FA code,
+   * must set up 2FA first (when required for everyone), or can go straight in.
+   */
+  const routeAfterPassword = async (m: AdminMember, remember: boolean): Promise<'done' | 'pending'> => {
+    const mfa = await getMfaState();
+    if (needsChallenge(mfa)) {
+      pendingMemberRef.current = { member: m, remember };
+      recordLoginAttempt(m.email, 'CHALLENGE_2FA');
+      setLoginView('two_factor');
+      return 'pending';
     }
+    if (mfa.factors.length === 0) {
+      const settings = await getSecuritySettings();
+      if (settings.require2fa) {
+        pendingMemberRef.current = { member: m, remember };
+        setLoginView('enroll_2fa');
+        return 'pending';
+      }
+    }
+    return 'done';
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const status = await getRbacStatus();
+      if (cancelled) return;
+      if (status !== 'ready') {
+        setAuthMode('legacy');
+        const legacy = readLegacySession();
+        if (legacy) setMember(legacyMember(legacy));
+        return;
+      }
+      setAuthMode('rbac');
+      if (isRecoveryRedirect()) return; // wait for the user to pick a new password
+      const current = await getCurrentAdminMember();
+      if (cancelled || !current) return;
+      const next = await routeAfterPassword(current, true);
+      if (!cancelled && next === 'done') setMember(current);
+    })();
+    return () => {
+      cancelled = true;
+    };
+     
+  }, []);
+
+  // Pull all orders once an admin is signed in (the storefront never does this).
+  useEffect(() => {
+    if (member) void loadAllOrders();
+  }, [member, loadAllOrders]);
+
+  // React to sign-out in another tab and to password-recovery links.
+  useEffect(() => {
+    if (authMode !== 'rbac' || !supabase) return;
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setMember(null);
+        setLoginView('new_password');
+      } else if (event === 'SIGNED_OUT') {
+        pendingMemberRef.current = null;
+        setMember(null);
+        setLoginView('signin');
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, [authMode]);
+
+  const finishLogin = (m: AdminMember, remember: boolean) => {
+    recordLoginAttempt(m.email, 'SUCCESS');
+    if (authMode === 'legacy') {
+      try {
+        const storage = remember ? localStorage : sessionStorage;
+        storage.setItem('craftyoursole_admin_authorized', 'true');
+        storage.setItem('craftyoursole_admin_user', m.email);
+      } catch {
+        // ignore
+      }
+    }
+    pendingMemberRef.current = null;
+    setLoginView('signin');
+    setMember(m);
+  };
+
+  const handleSignIn = async (email: string, password: string, remember: boolean) => {
+    const cleanEmail = email.trim().toLowerCase() || 'unknown_admin';
+
+    if (authMode === 'rbac') {
+      const lockout = await checkLoginLockout(cleanEmail);
+      if (lockout.locked) {
+        recordLoginAttempt(cleanEmail, 'LOCKED', `${lockout.failedCount} failed attempts`);
+        return {
+          error: `Too many failed attempts. Sign-in is locked for about ${lockout.retryAfterMinutes} more minute${
+            lockout.retryAfterMinutes === 1 ? '' : 's'
+          }.`,
+        };
+      }
+      const res = await signInAdmin(email, password);
+      if (res.error || !res.member) {
+        recordLoginAttempt(cleanEmail, 'FAILED', res.error);
+        return { error: res.error || 'Sign-in failed.' };
+      }
+      if ((await routeAfterPassword(res.member, remember)) === 'done') finishLogin(res.member, remember);
+      return {};
+    }
+
+    const legacyEmail = checkLegacyCredentials(email, password);
+    if (!legacyEmail) {
+      recordLoginAttempt(cleanEmail, 'FAILED');
+      const alertStatus = getBruteForceAlert();
+      return {
+        error: alertStatus.isAlert
+          ? `Multiple failed attempts detected (${alertStatus.failedCount}). Rate-limit monitor active.`
+          : 'Invalid username or password. Access denied.',
+      };
+    }
+    const signedIn = legacyMember(legacyEmail);
+    if (needsLegacy2FA(signedIn.email)) {
+      pendingMemberRef.current = { member: signedIn, remember };
+      setLoginView('two_factor');
+      return {};
+    }
+    finishLogin(signedIn, remember);
+    return {};
+  };
+
+  const handleVerify2FA = async (code: string, trustDevice: boolean) => {
+    const pending = pendingMemberRef.current;
+    if (!pending) {
+      setLoginView('signin');
+      return { error: 'Your session expired. Please sign in again.' };
+    }
+
+    if (authMode === 'rbac') {
+      const res = await verifyMfaCode(code);
+      if (res.error) {
+        recordLoginAttempt(pending.member.email, 'FAILED_2FA');
+        return res;
+      }
+      finishLogin(pending.member, pending.remember);
+      return {};
+    }
+
+    const res = await verifyAdmin2FA(code);
+    if (!res.success) {
+      recordLoginAttempt(pending.member.email, 'FAILED');
+      return { error: res.error || 'Invalid 6-digit passcode or emergency recovery key. Access denied.' };
+    }
+    if (trustDevice) trustCurrentDevice(30);
+    try {
+      sessionStorage.setItem(TWO_FA_PASSED_KEY, pending.member.email);
+    } catch {
+      // ignore
+    }
+    finishLogin(pending.member, pending.remember);
+    return {};
+  };
+
+  const handleStartEnroll = () => startTotpEnrollment(pendingMemberRef.current?.member.email || 'Admin');
+
+  const handleConfirmEnroll = async (factorId: string, code: string) => {
+    const pending = pendingMemberRef.current;
+    if (!pending) {
+      setLoginView('signin');
+      return { error: 'Your session expired. Please sign in again.' };
+    }
+    const res = await confirmTotpEnrollment(factorId, code);
+    if (res.error) return res;
+    logAdminActivity({
+      actorEmail: pending.member.email,
+      actionType: 'SECURITY_SETTINGS',
+      entityType: 'auth',
+      actionSummary: 'Set up an authenticator app for 2FA',
+    });
+    finishLogin(pending.member, pending.remember);
+    return {};
+  };
+
+  const handleSetNewPassword = async (password: string) => {
+    const res = await updateAdminPassword(password);
+    if (res.error) return res;
+    clearRecoveryFromUrl();
+    const current = await getCurrentAdminMember();
+    if (!current) {
+      await signOutAdmin();
+      setLoginView('signin');
+      return { error: 'Password saved, but this account does not have admin access yet.' };
+    }
+    if ((await routeAfterPassword(current, true)) === 'done') finishLogin(current, true);
+    return {};
   };
 
   const handleAdminLogout = () => {
+    if (member) {
+      logAdminActivity({
+        actorEmail: member.email,
+        actionType: 'AUTH_EVENT',
+        entityType: 'auth',
+        actionSummary: 'Signed out',
+      });
+    }
     try {
       sessionStorage.removeItem('craftyoursole_admin_authorized');
       sessionStorage.removeItem('craftyoursole_admin_user');
+      sessionStorage.removeItem(TWO_FA_PASSED_KEY);
       localStorage.removeItem('craftyoursole_admin_authorized');
       localStorage.removeItem('craftyoursole_admin_user');
     } catch {
       // ignore
     }
-    setIsAuthorized(false);
+    if (authMode === 'rbac') {
+      if (member) recordLoginAttempt(member.email, 'SIGNED_OUT');
+      void signOutAdmin();
+    }
+    pendingMemberRef.current = null;
+    setLoginView('signin');
+    setMember(null);
   };
+
+  const denied = (what: string) => showToast(`Your role doesn't allow ${what}. Ask a Super Admin for access.`);
 
   // ─── UI & Routing State ───────────────────────────────────────────────────────
   const location = useLocation();
@@ -203,6 +362,9 @@ export function AdminPage() {
     if (path.includes('/admin/banners')) return 'banners';
     if (path.includes('/admin/footer')) return 'footer';
     if (path.includes('/admin/security')) return 'security';
+    if (path.includes('/admin/finance')) return 'finance';
+    if (path.includes('/admin/team')) return 'team';
+    if (path.includes('/admin/account')) return 'account';
     return 'dashboard';
   }, [location.pathname]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -219,6 +381,10 @@ export function AdminPage() {
   });
 
   const handleToggleMaintenanceMode = () => {
+    if (!can('system.maintenance')) {
+      denied('turning maintenance mode on or off');
+      return;
+    }
     const next = !maintenanceMode;
     setMaintenanceMode(next);
     try {
@@ -292,6 +458,10 @@ export function AdminPage() {
 
   const handleAddProductSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!can('catalog.manage')) {
+      denied('adding products');
+      return;
+    }
     if (!formData.name.trim() || !formData.img.trim()) {
       alert('Please provide at least a Product Name and Image URL.');
       return;
@@ -443,6 +613,10 @@ export function AdminPage() {
 
   const handleEditProductSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!can('catalog.manage')) {
+      denied('editing products');
+      return;
+    }
     if (!editingProductId || !editFormData.name.trim() || !editFormData.img.trim()) {
       alert('Please provide product name and image URL.');
       return;
@@ -500,36 +674,24 @@ export function AdminPage() {
   // ─── Hero Banner Modal State ────────────────────────────────────────────────
   const [isBannerModalOpen, setIsBannerModalOpen] = useState(false);
   const [editingBannerId, setEditingBannerId] = useState<string | null>(null);
-  const [bannerFormData, setBannerFormData] = useState<BannerFormData>({
-    to: '/collections',
-    img: '',
-    imgWebp: '',
-    mobileImg: '',
-    mobileImgWebp: '',
-    alt: '',
-    isFullBanner: true,
-    isActive: true,
-  });
+  const [bannerPage, setBannerPage] = useState('home');
+  const [bannerFormData, setBannerFormData] = useState<BannerFormData>(() => emptyBannerForm('home'));
 
   const handleOpenAddBannerModal = () => {
     setEditingBannerId(null);
-    setBannerFormData({
-      to: '/collections',
-      img: '',
-      imgWebp: '',
-      mobileImg: '',
-      mobileImgWebp: '',
-      alt: '',
-      isFullBanner: true,
-      isActive: true,
-    });
+    setBannerFormData(emptyBannerForm(bannerPage));
     setIsBannerModalOpen(true);
   };
 
   const handleOpenEditBannerModal = (slide: HeroSlide) => {
     setEditingBannerId(slide.id);
     setBannerFormData({
-      to: slide.to || '/collections',
+      page: slide.page || 'home',
+      scriptText: slide.scriptText || '',
+      title: slide.title || '',
+      subtitle: slide.subtitle || '',
+      ctaText: slide.ctaText || '',
+      to: slide.to ?? '',
       img: slide.img || '',
       imgWebp: slide.imgWebp || '',
       mobileImg: slide.mobileImg || '',
@@ -547,81 +709,93 @@ export function AdminPage() {
       alert('Please provide at least a Desktop Banner image URL.');
       return;
     }
-    const altText =
-      bannerFormData.alt.trim() ||
-      'Hero Banner Promotion';
+    const page = bannerFormData.page;
+    const fields = {
+      page,
+      scriptText: bannerFormData.scriptText.trim() || undefined,
+      title: bannerFormData.title.trim() || undefined,
+      subtitle: bannerFormData.subtitle.trim() || undefined,
+      ctaText: bannerFormData.ctaText.trim() || undefined,
+      // The homepage carousel always links somewhere; other pages may show a banner with no link.
+      to: bannerFormData.to.trim() || (page === 'home' ? '/collections' : ''),
+      img: bannerFormData.img.trim(),
+      imgWebp: bannerFormData.imgWebp.trim() || undefined,
+      mobileImg: bannerFormData.mobileImg.trim() || undefined,
+      mobileImgWebp: bannerFormData.mobileImgWebp.trim() || undefined,
+      alt: bannerFormData.alt.trim() || bannerFormData.title.trim() || 'Hero Banner Promotion',
+      isFullBanner: bannerFormData.isFullBanner,
+      isActive: bannerFormData.isActive,
+    };
 
     if (editingBannerId) {
-      updateHeroSlide(editingBannerId, {
-        to: bannerFormData.to.trim() || '/collections',
-        img: bannerFormData.img.trim(),
-        imgWebp: bannerFormData.imgWebp.trim() || undefined,
-        mobileImg: bannerFormData.mobileImg.trim() || undefined,
-        mobileImgWebp: bannerFormData.mobileImgWebp.trim() || undefined,
-        alt: altText,
-        isFullBanner: bannerFormData.isFullBanner,
-        isActive: bannerFormData.isActive,
-      });
+      updateHeroSlide(editingBannerId, fields);
       showToast('Hero banner updated successfully.');
     } else {
-      addHeroSlide({
-        to: bannerFormData.to.trim() || '/collections',
-        img: bannerFormData.img.trim(),
-        imgWebp: bannerFormData.imgWebp.trim() || undefined,
-        mobileImg: bannerFormData.mobileImg.trim() || undefined,
-        mobileImgWebp: bannerFormData.mobileImgWebp.trim() || undefined,
-        alt: altText,
-        isFullBanner: bannerFormData.isFullBanner,
-        isActive: bannerFormData.isActive,
-      });
+      addHeroSlide(fields);
       showToast('New hero banner added!');
     }
     setIsBannerModalOpen(false);
     setEditingBannerId(null);
   };
 
-  // ─── If not authorized, show Login Page ─────────────────────────────────────
-  if (!isAuthorized) {
+  // ─── If not signed in, show Login Page ──────────────────────────────────────
+  if (!access) {
     return (
       <AdminLoginPage
-        loginUser={loginUser}
-        setLoginUser={setLoginUser}
-        loginPassword={loginPassword}
-        setLoginPassword={setLoginPassword}
-        showPassword={showPassword}
-        setShowPassword={setShowPassword}
-        rememberMe={rememberMe}
-        setRememberMe={setRememberMe}
-        loginError={loginError}
-        setLoginError={setLoginError}
-        onSubmit={handleAdminLogin}
-        onBack={() => navigate('/')}
-        requires2FA={requires2FA}
-        twoFactorCode={twoFactorCode}
-        setTwoFactorCode={setTwoFactorCode}
-        trustDevice={trustDevice}
-        setTrustDevice={setTrustDevice}
-        onVerify2FA={handleVerify2FA}
-        onBackToCredentials={() => {
-          setRequires2FA(false);
-          setLoginError(null);
+        mode={authMode}
+        view={loginView}
+        setView={(v) => {
+          const leavingPending = loginView === 'two_factor' || loginView === 'enroll_2fa';
+          if (v !== 'two_factor' && v !== 'enroll_2fa') pendingMemberRef.current = null;
+          if (leavingPending && v === 'signin' && authMode === 'rbac') void signOutAdmin();
+          setLoginView(v);
         }}
+        onSignIn={handleSignIn}
+        onVerify2FA={handleVerify2FA}
+        onStartEnroll={handleStartEnroll}
+        onConfirmEnroll={handleConfirmEnroll}
+        onSignUp={signUpAdmin}
+        onResetPassword={sendAdminPasswordReset}
+        onSetNewPassword={handleSetNewPassword}
+        onBack={() => navigate('/')}
       />
     );
   }
 
-  const navItems: AdminNavItem[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: 'briefcase', path: '/admin/dashboard' },
-    { id: 'catalog', label: 'Products', icon: 'running', path: '/admin/products', count: products.length },
-    { id: 'orders', label: 'Orders', icon: 'shopping_bag', path: '/admin/orders', count: orders.length },
-    { id: 'returns', label: 'Size Exchanges (36h)', icon: 'package', path: '/admin/returns' },
-    { id: 'coupons', label: 'Coupons', icon: 'tag', path: '/admin/coupons' },
-    { id: 'banners', label: 'Hero Banners', icon: 'lifestyle', path: '/admin/banners', count: heroSlides.length },
-    { id: 'footer', label: 'Footer CMS', icon: 'edit', path: '/admin/footer' },
-    { id: 'security', label: 'Security & Logs', icon: 'shield', path: '/admin/security' },
+  const canViewOrders = can('orders.view') || can('orders.manage');
+  const canViewSecurity = can('security.view') || can('security.manage');
+  const allNavItems: (AdminNavItem & { allowed: boolean })[] = [
+    { id: 'dashboard', label: 'Dashboard', icon: 'briefcase', path: '/admin/dashboard', allowed: can('dashboard.view') },
+    { id: 'catalog', label: 'Products', icon: 'running', path: '/admin/products', count: products.length, allowed: can('catalog.manage') },
+    { id: 'orders', label: 'Orders', icon: 'shopping_bag', path: '/admin/orders', count: orders.length, allowed: canViewOrders },
+    { id: 'returns', label: 'Size Exchanges (36h)', icon: 'package', path: '/admin/returns', allowed: can('returns.manage') },
+    { id: 'coupons', label: 'Coupons', icon: 'tag', path: '/admin/coupons', allowed: can('coupons.manage') },
+    { id: 'banners', label: 'Hero Banners', icon: 'lifestyle', path: '/admin/banners', count: heroSlides.length, allowed: can('banners.manage') },
+    { id: 'footer', label: 'Footer CMS', icon: 'edit', path: '/admin/footer', allowed: can('footer.manage') },
+    { id: 'finance', label: 'Finance', icon: 'card', path: '/admin/finance', allowed: can('finance.view') },
+    { id: 'security', label: 'Security & Logs', icon: 'shield', path: '/admin/security', allowed: canViewSecurity },
+    { id: 'team', label: 'Team & Roles', icon: 'person', path: '/admin/team', allowed: access.isSuper && access.mode === 'rbac' },
+    { id: 'account', label: 'My Account', icon: 'lock', path: '/admin/account', allowed: access.mode === 'rbac' },
   ];
+  const navItems: AdminNavItem[] = allNavItems.filter((item) => item.allowed);
+  const homePath = navItems[0]?.path || '/admin/dashboard';
+  const guard = (allowed: boolean, what: string, element: React.ReactNode) =>
+    allowed ? element : <NoAccessPanel what={what} />;
+  const dashboardElement = can('dashboard.view') ? (
+    <DashboardSection
+      products={products}
+      orders={orders}
+      metrics={metrics}
+      onViewCatalog={() => navigate('/admin/products')}
+    />
+  ) : navItems.length > 0 ? (
+    <Navigate to={homePath} replace />
+  ) : (
+    <NoAccessPanel what="any section yet" />
+  );
 
   return (
+    <AdminAccessProvider value={access}>
     <div className="min-h-screen bg-gray-50 flex font-sans">
       <SeoHead
         title="Admin | CraftYourSole"
@@ -636,12 +810,17 @@ export function AdminPage() {
         activeSection={activeSection}
         sidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
-        adminUser={adminUser}
+        adminUser={member?.displayName || adminUser}
+        adminRoleLabel={ROLE_LABELS[access.member.role]}
         onLogout={handleAdminLogout}
-        onAddProduct={() => {
-          navigate('/admin/products');
-          setIsAddModalOpen(true);
-        }}
+        onAddProduct={
+          can('catalog.manage')
+            ? () => {
+                navigate('/admin/products');
+                setIsAddModalOpen(true);
+              }
+            : undefined
+        }
       />
 
       {/* Main Content Area */}
@@ -653,8 +832,9 @@ export function AdminPage() {
           heroSlidesCount={heroSlides.length}
           activeHeroSlidesCount={activeHeroSlides.length}
           totalRevenue={metrics.totalRevenue}
+          showRevenue={can('finance.view') || can('dashboard.view')}
           maintenanceMode={maintenanceMode}
-          onToggleMaintenanceMode={handleToggleMaintenanceMode}
+          onToggleMaintenanceMode={can('system.maintenance') ? handleToggleMaintenanceMode : undefined}
           onNavigateHome={() => navigate('/')}
         />
 
@@ -677,91 +857,127 @@ export function AdminPage() {
 
           {/* Sub-Routes Section Views */}
           <Routes>
-            <Route
-              index
-              element={
-                <DashboardSection
-                  products={products}
-                  orders={orders}
-                  metrics={metrics}
-                  onViewCatalog={() => navigate('/admin/products')}
-                />
-              }
-            />
-            <Route
-              path="dashboard"
-              element={
-                <DashboardSection
-                  products={products}
-                  orders={orders}
-                  metrics={metrics}
-                  onViewCatalog={() => navigate('/admin/products')}
-                />
-              }
-            />
+            <Route index element={dashboardElement} />
+            <Route path="dashboard" element={dashboardElement} />
             <Route
               path="products"
-              element={
+              element={guard(
+                can('catalog.manage'),
+                'Products',
                 <CatalogSection
                   products={products}
                   onEdit={handleOpenEditModal}
                   onDelete={(id, name) => {
+                    if (!can('catalog.delete')) {
+                      denied('deleting products');
+                      return;
+                    }
                     deleteProduct(id);
                     showToast(`Removed "${name}".`);
                   }}
                   onToggleStatus={toggleProductStatus}
-                  onReset={resetToDefaultCatalog}
+                  onReset={() => {
+                    if (!can('catalog.delete')) {
+                      denied('resetting the catalog');
+                      return;
+                    }
+                    resetToDefaultCatalog();
+                  }}
                   onAdd={() => setIsAddModalOpen(true)}
                   showToast={showToast}
                 />
-              }
+              )}
             />
             <Route path="catalog" element={<Navigate to="/admin/products" replace />} />
             <Route
               path="orders"
-              element={
+              element={guard(
+                canViewOrders,
+                'Orders',
                 <OrdersSection
                   orders={orders}
-                  onUpdateStatus={updateOrderStatus}
-                  onResetDemo={resetOrders}
-                  onClearAll={clearAllOrders}
+                  onUpdateStatus={(...args) => {
+                    if (!can('orders.manage')) {
+                      denied('changing orders');
+                      return;
+                    }
+                    return updateOrderStatus(...args);
+                  }}
+                  onResetDemo={() => {
+                    if (!access.isSuper) {
+                      denied('resetting orders');
+                      return;
+                    }
+                    resetOrders();
+                  }}
+                  onClearAll={() => {
+                    if (!access.isSuper) {
+                      denied('clearing all orders');
+                      return;
+                    }
+                    clearAllOrders();
+                  }}
                   showToast={showToast}
                 />
-              }
+              )}
             />
             <Route
               path="returns"
-              element={<ReturnsSection showToast={showToast} />}
+              element={guard(can('returns.manage'), 'Size Exchanges', <ReturnsSection showToast={showToast} />)}
             />
             <Route
               path="coupons"
-              element={<CouponsSection showToast={showToast} />}
+              element={guard(can('coupons.manage'), 'Coupons', <CouponsSection showToast={showToast} />)}
             />
             <Route
               path="banners"
-              element={
+              element={guard(
+                can('banners.manage'),
+                'Hero Banners',
                 <BannersSection
-                  heroSlides={heroSlides}
-                  activeHeroSlides={activeHeroSlides}
-                  onMove={moveHeroSlide}
+                  page={bannerPage}
+                  onPageChange={setBannerPage}
+                  getPageSlides={getHeroPageSlides}
+                  pageColumnReady={heroPageColumnReady}
+                  onMove={(idx, dir) => moveHeroSlide(bannerPage, idx, dir)}
                   onToggleActive={toggleHeroSlideActive}
                   onEdit={handleOpenEditBannerModal}
                   onDelete={deleteHeroSlide}
                   onAdd={handleOpenAddBannerModal}
-                  onReset={resetHeroSlides}
+                  onReset={() => resetHeroPage(bannerPage)}
                   showToast={showToast}
                 />
-              }
+              )}
             />
             <Route
               path="footer"
-              element={<FooterSection showToast={showToast} />}
+              element={guard(can('footer.manage'), 'Footer CMS', <FooterSection showToast={showToast} />)}
             />
             <Route
               path="security"
-              element={<SecuritySection showToast={showToast} />}
+              element={guard(
+                canViewSecurity,
+                'Security & Logs',
+                <SecuritySection showToast={showToast} canManage={can('security.manage')} />
+              )}
             />
-            <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
+            <Route
+              path="finance"
+              element={guard(can('finance.view'), 'Finance', <FinanceSection showToast={showToast} />)}
+            />
+            <Route
+              path="team"
+              element={guard(
+                access.isSuper && access.mode === 'rbac',
+                'Team & Roles',
+                <TeamSection showToast={showToast} />
+              )}
+            />
+            <Route
+              path="account"
+              element={guard(access.mode === 'rbac', 'My Account', <AccountSection showToast={showToast} />)}
+            />
+            <Route path="*" element={<Navigate to={homePath} replace />} />
           </Routes>
         </main>
       </div>
@@ -808,5 +1024,59 @@ export function AdminPage() {
         }}
       />
     </div>
+    </AdminAccessProvider>
   );
+}
+
+// ─── Auth helpers ───────────────────────────────────────────────────────────────
+const TWO_FA_PASSED_KEY = 'craftyoursole_admin_2fa_passed';
+
+function isRecoveryRedirect(): boolean {
+  try {
+    return /type=recovery/.test(window.location.hash) || /type=recovery/.test(window.location.search);
+  } catch {
+    return false;
+  }
+}
+
+function clearRecoveryFromUrl() {
+  try {
+    window.history.replaceState(null, '', window.location.pathname);
+  } catch {
+    // ignore
+  }
+}
+
+function legacyMember(email: string): AdminMember {
+  return { email, role: 'super_admin', permissions: [], isActive: true, displayName: null };
+}
+
+function readLegacySession(): string | null {
+  try {
+    const authorized =
+      sessionStorage.getItem('craftyoursole_admin_authorized') === 'true' ||
+      localStorage.getItem('craftyoursole_admin_authorized') === 'true';
+    if (!authorized) return null;
+    return (
+      sessionStorage.getItem('craftyoursole_admin_user') ||
+      localStorage.getItem('craftyoursole_admin_user') ||
+      'admin@craftyoursole.in'
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Old shared login. Only used until the RBAC migration is installed in Supabase;
+ * after that every admin signs in with their own account.
+ */
+function checkLegacyCredentials(user: string, password: string): string | null {
+  const expectedUser = (import.meta.env.VITE_ADMIN_USER || 'admin@craftyoursole.in').trim().toLowerCase();
+  const expectedPass =
+    import.meta.env.VITE_ADMIN_PASSWORD || import.meta.env.VITE_ADMIN_PASSCODE || 'craftyoursole2026';
+  const enteredUser = user.trim().toLowerCase();
+  const isUserValid =
+    enteredUser === expectedUser || enteredUser === 'admin' || enteredUser === 'admin@craftyoursole.in';
+  return isUserValid && password.trim() === expectedPass ? enteredUser : null;
 }

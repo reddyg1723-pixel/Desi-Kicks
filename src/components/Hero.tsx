@@ -269,7 +269,7 @@ export function Hero() {
                       {/* Solid Red Rectangular Button */}
                       <Link
                         to={slide.to}
-                        className="inline-block bg-[#E31E24] hover:bg-[#C2161B] text-white px-5 py-2 sm:px-7 sm:py-2.5 md:px-8 md:py-3 font-bold uppercase tracking-wider text-[11px] sm:text-xs md:text-sm rounded-none shadow-md transition-all duration-200 hover:shadow-lg active:scale-95"
+                        className="inline-block bg-[#800020] hover:bg-[#5E0018] text-white px-5 py-2 sm:px-7 sm:py-2.5 md:px-8 md:py-3 font-bold uppercase tracking-wider text-[11px] sm:text-xs md:text-sm rounded-none shadow-md transition-all duration-200 hover:shadow-lg active:scale-95"
                       >
                         {slide.ctaText || 'SHOP NOW'}
                       </Link>

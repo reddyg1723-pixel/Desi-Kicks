@@ -9,7 +9,10 @@ export type AdminSection =
   | 'coupons'
   | 'banners'
   | 'footer'
-  | 'security';
+  | 'finance'
+  | 'security'
+  | 'team'
+  | 'account';
 
 export interface AdminNavItem {
   id: AdminSection;

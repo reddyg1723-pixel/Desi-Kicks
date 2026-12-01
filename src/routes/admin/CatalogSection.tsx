@@ -104,7 +104,7 @@ export function CatalogSection({
           </button>
           <button
             onClick={onAdd}
-            className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-[#8a2600] text-white text-sm font-semibold rounded-lg transition shadow-sm cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-[#5E0018] text-white text-sm font-semibold rounded-lg transition shadow-sm cursor-pointer"
           >
             <span className="font-black text-base leading-none">+</span>
             Add Product

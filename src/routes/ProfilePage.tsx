@@ -667,7 +667,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                     </p>
                     <button
                       onClick={handleHome}
-                      className="mt-4 bg-primary text-white text-xs font-bold px-5 py-2.5 rounded-full hover:bg-[#8A2600] transition-colors cursor-pointer shadow-xs"
+                      className="mt-4 bg-primary text-white text-xs font-bold px-5 py-2.5 rounded-full hover:bg-[#5E0018] transition-colors cursor-pointer shadow-xs"
                     >
                       Explore Footwear
                     </button>
@@ -800,7 +800,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                         <div className="flex flex-wrap items-center gap-2.5 mt-5 pt-4 border-t border-gray-100">
                           <button
                             onClick={() => setTrackingOrder(ord)}
-                            className="bg-primary text-white text-xs font-bold px-4 py-2 rounded-xl hover:bg-[#8A2600] transition-colors cursor-pointer shadow-xs"
+                            className="bg-primary text-white text-xs font-bold px-4 py-2 rounded-xl hover:bg-[#5E0018] transition-colors cursor-pointer shadow-xs"
                           >
                             Track Live Delivery
                           </button>
@@ -869,7 +869,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                     </p>
                     <button
                       onClick={handleHome}
-                      className="mt-4 bg-primary text-white text-xs font-bold px-5 py-2.5 rounded-full hover:bg-[#8A2600] transition-colors cursor-pointer shadow-xs"
+                      className="mt-4 bg-primary text-white text-xs font-bold px-5 py-2.5 rounded-full hover:bg-[#5E0018] transition-colors cursor-pointer shadow-xs"
                     >
                       Browse Footwear
                     </button>
@@ -912,7 +912,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                           <div className="flex items-center gap-2 mt-3">
                             <button
                               onClick={() => handleMoveToBag(item)}
-                              className="flex-1 bg-primary hover:bg-[#8A2600] text-white text-xs font-bold py-1.5 px-3 rounded-lg transition-colors cursor-pointer shadow-xs"
+                              className="flex-1 bg-primary hover:bg-[#5E0018] text-white text-xs font-bold py-1.5 px-3 rounded-lg transition-colors cursor-pointer shadow-xs"
                             >
                               Move to Bag
                             </button>
@@ -946,7 +946,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                   </div>
                   <button
                     onClick={handleOpenAddAddress}
-                    className="bg-primary text-white text-xs font-bold px-4 py-2 rounded-xl hover:bg-[#8A2600] transition-colors cursor-pointer shadow-xs"
+                    className="bg-primary text-white text-xs font-bold px-4 py-2 rounded-xl hover:bg-[#5E0018] transition-colors cursor-pointer shadow-xs"
                   >
                     + Add New Address
                   </button>
@@ -961,7 +961,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                     </p>
                     <button
                       onClick={handleOpenAddAddress}
-                      className="mt-4 bg-primary text-white text-xs font-bold px-5 py-2.5 rounded-full hover:bg-[#8A2600] transition-colors cursor-pointer shadow-xs"
+                      className="mt-4 bg-primary text-white text-xs font-bold px-5 py-2.5 rounded-full hover:bg-[#5E0018] transition-colors cursor-pointer shadow-xs"
                     >
                       + Add Your First Address
                     </button>
@@ -1225,7 +1225,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                         </div>
                         <button
                           onClick={handleCopyReferral}
-                          className="bg-primary hover:bg-[#8A2600] text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-colors shrink-0 cursor-pointer shadow-xs"
+                          className="bg-primary hover:bg-[#5E0018] text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-colors shrink-0 cursor-pointer shadow-xs"
                         >
                           {copiedReferral ? 'Copied!' : 'Copy Code'}
                         </button>
@@ -1393,7 +1393,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                   <div className="pt-4 flex items-center gap-4">
                     <button
                       type="submit"
-                      className="bg-primary hover:bg-[#8A2600] text-white text-xs font-bold px-6 py-3 rounded-xl transition-all shadow-md cursor-pointer"
+                      className="bg-primary hover:bg-[#5E0018] text-white text-xs font-bold px-6 py-3 rounded-xl transition-all shadow-md cursor-pointer"
                     >
                       Save Profile Changes
                     </button>
@@ -1523,7 +1523,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-xs font-bold text-white bg-primary hover:bg-[#8A2600] rounded-xl shadow-xs cursor-pointer"
+                  className="px-5 py-2.5 text-xs font-bold text-white bg-primary hover:bg-[#5E0018] rounded-xl shadow-xs cursor-pointer"
                 >
                   Confirm 36-Hr Size Exchange
                 </button>
@@ -1630,7 +1630,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
             <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
               <button
                 onClick={() => window.print()}
-                className="px-5 py-2.5 bg-primary hover:bg-[#8A2600] text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer"
+                className="px-5 py-2.5 bg-primary hover:bg-[#5E0018] text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer"
               >
                 Print / Save PDF
               </button>
@@ -1794,7 +1794,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-xs font-bold text-white bg-primary hover:bg-[#8A2600] rounded-xl shadow-xs cursor-pointer"
+                  className="px-5 py-2.5 text-xs font-bold text-white bg-primary hover:bg-[#5E0018] rounded-xl shadow-xs cursor-pointer"
                 >
                   {editingAddressId ? 'Save Changes' : 'Save Address'}
                 </button>

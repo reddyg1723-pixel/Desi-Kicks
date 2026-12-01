@@ -2,7 +2,43 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #AA3000;
+  --color-primary: #800020; /* Royal maroon */
+  --color-primary-dark: #5E0018;
+
+  /* Every red / rose / orange utility uses the royal maroon scale so the site has one red. */
+  --color-red-50: #FCF2F4;
+  --color-red-100: #F8E1E6;
+  --color-red-200: #F0C2CC;
+  --color-red-300: #E296A7;
+  --color-red-400: #CC5F78;
+  --color-red-500: #A8304C;
+  --color-red-600: #8E1A35;
+  --color-red-700: #800020;
+  --color-red-800: #66001A;
+  --color-red-900: #4D0014;
+  --color-red-950: #33000D;
+  --color-rose-50: #FCF2F4;
+  --color-rose-100: #F8E1E6;
+  --color-rose-200: #F0C2CC;
+  --color-rose-300: #E296A7;
+  --color-rose-400: #CC5F78;
+  --color-rose-500: #A8304C;
+  --color-rose-600: #8E1A35;
+  --color-rose-700: #800020;
+  --color-rose-800: #66001A;
+  --color-rose-900: #4D0014;
+  --color-rose-950: #33000D;
+  --color-orange-50: #FCF2F4;
+  --color-orange-100: #F8E1E6;
+  --color-orange-200: #F0C2CC;
+  --color-orange-300: #E296A7;
+  --color-orange-400: #CC5F78;
+  --color-orange-500: #A8304C;
+  --color-orange-600: #8E1A35;
+  --color-orange-700: #800020;
+  --color-orange-800: #66001A;
+  --color-orange-900: #4D0014;
+  --color-orange-950: #33000D;
   --font-anton: 'Anton', sans-serif;
   --font-script: 'Alex Brush', 'Dancing Script', cursive;
 }

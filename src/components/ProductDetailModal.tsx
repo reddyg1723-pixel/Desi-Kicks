@@ -315,7 +315,7 @@ function ProductDetailModalInner({
                 </button>
                 <button
                   onClick={handleBuyNow}
-                  className="w-full bg-primary hover:bg-[#8A2600] text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-md hover:shadow-primary/30 cursor-pointer flex items-center justify-center gap-1.5 active:scale-98"
+                  className="w-full bg-primary hover:bg-[#5E0018] text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-md hover:shadow-primary/30 cursor-pointer flex items-center justify-center gap-1.5 active:scale-98"
                 >
                   <span>⚡ Buy Now</span>
                 </button>

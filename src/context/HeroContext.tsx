@@ -1,15 +1,22 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   getHeroSlidesFromSupabase,
   saveHeroSlideToSupabase,
   deleteHeroSlideFromSupabase,
-  toggleHeroSlideStatusInSupabase,
+  checkHeroSlidesPageColumn,
   isSupabaseConfigured,
 } from '../lib/supabase';
+import {
+  DEFAULT_HERO_SLIDES,
+  HERO_PAGES,
+  getDefaultSlidesForPage,
+} from '../constants/heroPages';
 
 export interface HeroSlide {
   id: string;
+  /** Which storefront page this slide belongs to (see HERO_PAGES). Missing = 'home'. */
+  page?: string;
   isFullBanner?: boolean;
   scriptText?: string;
   title?: string;
@@ -24,63 +31,42 @@ export interface HeroSlide {
   isActive?: boolean;
 }
 
-export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
-  {
-    id: 'timeless-style',
-    isFullBanner: true,
-    scriptText: 'A Classic Redefined',
-    title: 'STEP INTO TIMELESS STYLE',
-    subtitle: 'RETRO SNEAKERS. EVERYDAY CHARACTER.',
-    ctaText: 'EXPLORE THE COLLECTION',
-    to: '/collections/men',
-    img: '/hero/retro-timeless-landscape.jpg',
-    imgWebp: '/hero/retro-timeless-landscape.webp',
-    mobileImg: '/hero/retro-timeless-portrait.jpg',
-    mobileImgWebp: '/hero/retro-timeless-portrait.webp',
-    alt: 'Step Into Timeless Style - Retro Sneakers Everyday Character',
-    isActive: true,
-  },
-  {
-    id: 'nature-step',
-    isFullBanner: true,
-    scriptText: "The Women's Collection",
-    title: 'NATURE IN EVERY STEP',
-    subtitle: 'HANDCRAFTED FLORALS & ORTHOPEDIC COMFORT.',
-    ctaText: "SHOP WOMEN'S",
-    to: '/collections/women',
-    img: '/hero/women-nature-landscape.jpg',
-    imgWebp: '/hero/women-nature-landscape.webp',
-    mobileImg: '/hero/women-nature-portrait.jpg',
-    mobileImgWebp: '/hero/women-nature-portrait.webp',
-    alt: "Nature in Every Step - Handcrafted Women's Footwear",
-    isActive: true,
-  },
-  {
-    id: 'heritage-street',
-    isFullBanner: true,
-    scriptText: 'Artisan Made in India',
-    title: 'HERITAGE STREET SNEAKERS',
-    subtitle: 'VINTAGE SILHOUETTES. MODERN MEMORY FOAM.',
-    ctaText: 'EXPLORE ALL DROPS',
-    to: '/collections',
-    img: '/hero/retro-timeless-sports.jpg',
-    mobileImg: '/products/retro-porsche-sneaker.jpg',
-    alt: 'Heritage Street Sneakers - Vintage Silhouettes Modern Memory Foam',
-    isActive: true,
-  },
-];
+export { DEFAULT_HERO_SLIDES };
 
 const STORAGE_KEY = 'craftyoursole_hero_slides_v1';
 
+const pageOf = (s: HeroSlide) => s.page || 'home';
+
+/**
+ * Tag legacy slides with a page and make sure every page has slides: a page
+ * with nothing saved gets its factory defaults.
+ */
+function normalizeSlides(list: HeroSlide[]): HeroSlide[] {
+  const tagged = list.map((s) => ({ ...s, page: pageOf(s) }));
+  const covered = new Set(tagged.map((s) => s.page));
+  const missing = HERO_PAGES.filter((p) => !covered.has(p.id)).flatMap((p) => getDefaultSlidesForPage(p.id));
+  return [...tagged, ...missing];
+}
+
 interface HeroContextType {
+  /** Every slide on every page. */
   slides: HeroSlide[];
+  /** Live homepage slides (kept for the homepage carousel). */
   activeSlides: HeroSlide[];
+  getPageSlides: (page: string) => HeroSlide[];
+  /** Live slides for a page, or that page's defaults when none are live. */
+  getActivePageSlides: (page: string) => HeroSlide[];
   addSlide: (input: Omit<HeroSlide, 'id'>) => HeroSlide;
   updateSlide: (id: string, updates: Partial<HeroSlide>) => void;
   deleteSlide: (id: string) => void;
-  moveSlide: (index: number, direction: 'up' | 'down') => void;
+  moveSlide: (page: string, index: number, direction: 'up' | 'down') => void;
   toggleSlideActive: (id: string) => void;
-  resetToDefaultSlides: () => void;
+  resetPage: (page: string) => void;
+  /**
+   * false when the database is missing the `page` column (SQL script not run
+   * yet): only homepage banners can be saved until then. null = not checked.
+   */
+  pageColumnReady: boolean | null;
 }
 
 const HeroContext = createContext<HeroContextType | undefined>(undefined);
@@ -92,7 +78,7 @@ export function HeroProvider({ children }: { children: React.ReactNode }) {
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+          return normalizeSlides(parsed);
         }
       }
     } catch (e) {
@@ -100,9 +86,11 @@ export function HeroProvider({ children }: { children: React.ReactNode }) {
     }
     return DEFAULT_HERO_SLIDES;
   });
+  const [pageColumnReady, setPageColumnReady] = useState<boolean | null>(null);
 
-  // Persist to localStorage
+  const slidesRef = useRef(slides);
   useEffect(() => {
+    slidesRef.current = slides;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(slides));
     } catch (e) {
@@ -110,136 +98,160 @@ export function HeroProvider({ children }: { children: React.ReactNode }) {
     }
   }, [slides]);
 
-  // Sync hero slides from Supabase on mount
+  // Sync from Supabase on mount: pages that have saved rows use them, the rest keep defaults.
   useEffect(() => {
     let mounted = true;
     if (isSupabaseConfigured) {
       getHeroSlidesFromSupabase()
         .then((remoteSlides) => {
-          if (mounted && remoteSlides && remoteSlides.length > 0) {
-            setSlides(remoteSlides);
-          }
+          if (!mounted || remoteSlides.length === 0) return;
+          setSlides(normalizeSlides(remoteSlides));
         })
         .catch((err) => {
           console.warn('[HeroContext] Supabase hero slides sync skipped:', err);
         });
+      checkHeroSlidesPageColumn()
+        .then((ok) => mounted && setPageColumnReady(ok))
+        .catch(() => {});
     }
     return () => {
       mounted = false;
     };
   }, []);
 
-  // Active slides only for storefront
-  const activeSlides = useMemo(() => {
-    const list = slides.filter((s) => s.isActive !== false);
-    return list.length > 0 ? list : DEFAULT_HERO_SLIDES.slice(0, 1);
-  }, [slides]);
-
-  const addSlide = useCallback((input: Omit<HeroSlide, 'id'>): HeroSlide => {
-    const newSlide: HeroSlide = {
-      ...input,
-      id: `hero-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      isActive: input.isActive ?? true,
-    };
-    setSlides((prev) => {
-      const next = [...prev, newSlide];
-      if (isSupabaseConfigured) {
-        saveHeroSlideToSupabase(newSlide, next.length).catch((err) => {
-          console.warn('[HeroContext] Error saving hero slide to Supabase:', err);
+  const commit = useCallback((next: HeroSlide[], changedPages: string[], deletedIds: string[] = []) => {
+    slidesRef.current = next;
+    setSlides(next);
+    if (!isSupabaseConfigured) return;
+    deletedIds.forEach((id) => {
+      deleteHeroSlideFromSupabase(id).catch(() => {});
+    });
+    // Save the whole page so its order and any untouched default slides persist together.
+    new Set(changedPages).forEach((page) => {
+      next
+        .filter((s) => pageOf(s) === page)
+        .forEach((slide, idx) => {
+          saveHeroSlideToSupabase(slide, idx + 1).then((ok) => {
+            if (!ok) console.warn(`[HeroContext] Could not save hero slide "${slide.id}" (${page}).`);
+          });
         });
-      }
-      return next;
     });
-    return newSlide;
   }, []);
 
-  const updateSlide = useCallback((id: string, updates: Partial<HeroSlide>) => {
-    setSlides((prev) =>
-      prev.map((s, idx) => {
-        if (s.id === id) {
-          const updated = { ...s, ...updates };
-          if (isSupabaseConfigured) {
-            saveHeroSlideToSupabase(updated, idx + 1).catch((err) => {
-              console.warn('[HeroContext] Error updating hero slide in Supabase:', err);
-            });
-          }
-          return updated;
-        }
-        return s;
-      })
-    );
-  }, []);
+  const getPageSlides = useCallback(
+    (page: string) => slides.filter((s) => pageOf(s) === page),
+    [slides]
+  );
 
-  const deleteSlide = useCallback((id: string) => {
-    setSlides((prev) => {
-      const filtered = prev.filter((s) => s.id !== id);
-      return filtered.length > 0 ? filtered : DEFAULT_HERO_SLIDES.slice(0, 1);
-    });
-    if (isSupabaseConfigured) {
-      deleteHeroSlideFromSupabase(id).catch((err) => {
-        console.warn('[HeroContext] Error deleting hero slide in Supabase:', err);
-      });
-    }
-  }, []);
+  const getActivePageSlides = useCallback(
+    (page: string) => {
+      const live = slides.filter((s) => pageOf(s) === page && s.isActive !== false);
+      return live.length > 0 ? live : getDefaultSlidesForPage(page);
+    },
+    [slides]
+  );
 
-  const moveSlide = useCallback((index: number, direction: 'up' | 'down') => {
-    setSlides((prev) => {
+  const activeSlides = useMemo(() => getActivePageSlides('home'), [getActivePageSlides]);
+
+  const addSlide = useCallback(
+    (input: Omit<HeroSlide, 'id'>): HeroSlide => {
+      const newSlide: HeroSlide = {
+        ...input,
+        page: input.page || 'home',
+        id: `hero-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        isActive: input.isActive ?? true,
+      };
+      commit([...slidesRef.current, newSlide], [newSlide.page!]);
+      return newSlide;
+    },
+    [commit]
+  );
+
+  const updateSlide = useCallback(
+    (id: string, updates: Partial<HeroSlide>) => {
+      const target = slidesRef.current.find((s) => s.id === id);
+      if (!target) return;
+      const next = slidesRef.current.map((s) => (s.id === id ? { ...s, ...updates } : s));
+      commit(next, [pageOf(target)]);
+    },
+    [commit]
+  );
+
+  const deleteSlide = useCallback(
+    (id: string) => {
+      const target = slidesRef.current.find((s) => s.id === id);
+      if (!target) return;
+      commit(
+        slidesRef.current.filter((s) => s.id !== id),
+        [pageOf(target)],
+        [id]
+      );
+    },
+    [commit]
+  );
+
+  const moveSlide = useCallback(
+    (page: string, index: number, direction: 'up' | 'down') => {
+      const all = slidesRef.current;
+      const pageSlides = all.filter((s) => pageOf(s) === page);
       const targetIndex = direction === 'up' ? index - 1 : index + 1;
-      if (targetIndex < 0 || targetIndex >= prev.length) return prev;
-      const copy = [...prev];
-      const [moved] = copy.splice(index, 1);
-      copy.splice(targetIndex, 0, moved);
+      if (targetIndex < 0 || targetIndex >= pageSlides.length) return;
+      const reordered = [...pageSlides];
+      const [moved] = reordered.splice(index, 1);
+      reordered.splice(targetIndex, 0, moved);
+      commit([...all.filter((s) => pageOf(s) !== page), ...reordered], [page]);
+    },
+    [commit]
+  );
 
+  const toggleSlideActive = useCallback(
+    (id: string) => {
+      const target = slidesRef.current.find((s) => s.id === id);
+      if (target) updateSlide(id, { isActive: target.isActive === false });
+    },
+    [updateSlide]
+  );
+
+  const resetPage = useCallback(
+    (page: string) => {
+      const all = slidesRef.current;
+      const removed = all.filter((s) => pageOf(s) === page).map((s) => s.id);
+      setSlides([...all.filter((s) => pageOf(s) !== page), ...getDefaultSlidesForPage(page)]);
       if (isSupabaseConfigured) {
-        copy.forEach((slide, idx) => {
-          saveHeroSlideToSupabase(slide, idx + 1).catch(() => {});
+        removed.forEach((id) => {
+          deleteHeroSlideFromSupabase(id).catch(() => {});
         });
       }
-      return copy;
-    });
-  }, []);
-
-  const toggleSlideActive = useCallback((id: string) => {
-    setSlides((prev) =>
-      prev.map((s) => {
-        if (s.id === id) {
-          const nextActive = !s.isActive;
-          if (isSupabaseConfigured) {
-            toggleHeroSlideStatusInSupabase(id, nextActive).catch((err) => {
-              console.warn('[HeroContext] Error toggling slide status in Supabase:', err);
-            });
-          }
-          return { ...s, isActive: nextActive };
-        }
-        return s;
-      })
-    );
-  }, []);
-
-  const resetToDefaultSlides = useCallback(() => {
-    setSlides(DEFAULT_HERO_SLIDES);
-  }, []);
+    },
+    []
+  );
 
   const value = useMemo(
     () => ({
       slides,
       activeSlides,
+      getPageSlides,
+      getActivePageSlides,
       addSlide,
       updateSlide,
       deleteSlide,
       moveSlide,
       toggleSlideActive,
-      resetToDefaultSlides,
+      resetPage,
+      pageColumnReady,
     }),
     [
       slides,
       activeSlides,
+      getPageSlides,
+      getActivePageSlides,
       addSlide,
       updateSlide,
       deleteSlide,
       moveSlide,
       toggleSlideActive,
-      resetToDefaultSlides,
+      resetPage,
+      pageColumnReady,
     ]
   );
 
@@ -252,4 +264,9 @@ export function useHero() {
     throw new Error('useHero must be used within a HeroProvider');
   }
   return context;
+}
+
+/** Live hero slides for one storefront page (falls back to that page's defaults). */
+export function usePageHeroSlides(page: string) {
+  return useHero().getActivePageSlides(page);
 }

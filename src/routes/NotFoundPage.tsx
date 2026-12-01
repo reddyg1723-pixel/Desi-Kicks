@@ -28,7 +28,7 @@ export function NotFoundPage() {
       <div className="flex flex-wrap items-center justify-center gap-3">
         <Link
           to="/"
-          className="px-6 py-3 rounded-xl bg-primary hover:bg-[#8A2600] text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-colors"
+          className="px-6 py-3 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-colors"
         >
           Back to Home
         </Link>
