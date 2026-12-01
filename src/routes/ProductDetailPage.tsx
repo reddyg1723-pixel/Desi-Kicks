@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Icon } from '../components/ui/Icon';
 import { SeoHead } from '../components/SeoHead';
+import { Footwear3DViewer } from '../components/Footwear3DViewer';
 import { useProductCatalog } from '../context/ProductContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
@@ -49,6 +50,7 @@ function ProductDetailContent({ product }: { product: Product }) {
   const productKey = product.id || product.slug || product.name;
   const isWishlisted = isInWishlist(productKey);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
+  const [is3DViewerOpen, setIs3DViewerOpen] = useState(false);
   const [shareToast, setShareToast] = useState(false);
   const [addedToast, setAddedToast] = useState(false);
 
@@ -362,11 +364,21 @@ function ProductDetailContent({ product }: { product: Product }) {
 
               {/* Artisan Region Badge Overlay */}
               {product.artisanRegion && (
-                <div className="absolute bottom-4 left-4 z-10 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-gray-100 text-[11px] font-bold text-gray-800 flex items-center gap-1.5 shadow-sm">
-                  <Icon name="map_pin" className="w-3.5 h-3.5 text-primary" />
-                  <span>Handcrafted in {product.artisanRegion}</span>
+                <div className="absolute bottom-4 left-4 z-10 max-w-[55%] bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-gray-100 text-[11px] font-bold text-gray-800 flex items-center gap-1.5 shadow-sm">
+                  <Icon name="map_pin" className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <span className="truncate">Handcrafted in {product.artisanRegion}</span>
                 </div>
               )}
+
+              {/* Interactive 3D Viewer Trigger */}
+              <button
+                type="button"
+                onClick={() => setIs3DViewerOpen(true)}
+                className="absolute bottom-4 right-4 z-10 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-gray-950/90 hover:bg-primary text-white text-xs font-bold shadow-lg backdrop-blur-md border border-white/15 transition-all hover:scale-105 active:scale-95 cursor-pointer"
+              >
+                <Icon name="view_ar" className="w-4 h-4" />
+                <span>View in 3D</span>
+              </button>
             </div>
           </div>
 
@@ -549,6 +561,16 @@ function ProductDetailContent({ product }: { product: Product }) {
                   className="w-full py-3.5 px-6 rounded-xl bg-gray-900 text-white font-black text-sm uppercase tracking-wider hover:bg-black shadow-md active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:shadow-none"
                 >
                   <span>{currentStock === 0 ? 'Select In-Stock Size' : 'Buy Now • Express Checkout'}</span>
+                </button>
+
+                {/* View in 3D Button */}
+                <button
+                  type="button"
+                  onClick={() => setIs3DViewerOpen(true)}
+                  className="w-full py-3 px-6 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-900 border border-gray-200 font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Icon name="view_ar" className="w-4 h-4 text-primary" />
+                  <span>View in 3D • 360° Sole &amp; Craft Preview</span>
                 </button>
               </div>
 
@@ -1074,6 +1096,21 @@ function ProductDetailContent({ product }: { product: Product }) {
           </div>
         </div>
       )}
+      {/* INTERACTIVE 3D FOOTWEAR VIEWER MODAL */}
+      <Footwear3DViewer
+        isOpen={is3DViewerOpen}
+        onClose={() => setIs3DViewerOpen(false)}
+        productName={product.name}
+        category={product.category}
+        subcategory={product.subcategory}
+        gender={product.gender}
+        availableSizes={product.sizes}
+        posterImage={activeImg}
+        modelGlb={product.arModelGlb}
+        singleModelGlb={product.arModelSingleGlb}
+        selectedSize={selectedSize}
+        onSizeChange={setSelectedSize}
+      />
     </div>
   );
 }
