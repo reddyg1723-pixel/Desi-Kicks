@@ -18,14 +18,21 @@ import { AllCollectionsShowcase } from '../components/AllCollectionsShowcase';
 
 export function CollectionsPage() {
   const { slug } = useParams<{ slug?: string }>();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const subcategoryParam = searchParams.get('subcategory');
   const { activeProducts } = useProductCatalog();
 
-  // Multi-Filter State
-  const [userSubcategory, setUserSubcategory] = useState<string | null>(null);
-  const selectedSubcategory = userSubcategory ?? (subcategoryParam || 'All');
-  const setSelectedSubcategory = (subcat: string) => setUserSubcategory(subcat);
+  // Multi-Filter State synced with URL search params
+  const selectedSubcategory = subcategoryParam || 'All';
+  const setSelectedSubcategory = (subcat: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (!subcat || subcat === 'All') {
+      next.delete('subcategory');
+    } else {
+      next.set('subcategory', subcat);
+    }
+    setSearchParams(next, { replace: true });
+  };
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'rating'>('featured');
 
   const activeCollection = slug
