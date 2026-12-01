@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart, type CartItem } from '../context/CartContext';
 import { useOrders } from '../context/OrderContext';
 import { useProductCatalog } from '../context/ProductContext';
 import { useAuth } from '../context/AuthContext';
+import { useWishlist } from '../context/WishlistContext';
+import { isInStock, sortProducts } from '../lib/collectionFilters';
 import { Icon } from '../components/ui/Icon';
 import { SeoHead } from '../components/SeoHead';
 import {
@@ -269,6 +271,78 @@ function CartLine({ item, product, onQuantity, onSize, onRemove }: CartLineProps
         ) : null}
       </div>
     </li>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Empty bag — a light, visual nudge toward the first pair
+// ---------------------------------------------------------------------------
+
+function EmptyBag({ onShop }: { onShop: () => void }) {
+  const { activeProducts } = useProductCatalog();
+  const { wishlistCount } = useWishlist();
+  // Someone who has checked out before has a saved delivery address.
+  const isFirstTimer = !readSavedAddress().fullName;
+
+  // Three real, in-stock best sellers — no placeholder products.
+  const picks = useMemo(
+    () => sortProducts(activeProducts.filter((p) => isInStock(p) && p.img), 'featured').slice(0, 3),
+    [activeProducts]
+  );
+  const fan = ['-rotate-6 translate-x-5 translate-y-2', 'z-10 -translate-y-1', 'rotate-6 -translate-x-5 translate-y-2'];
+
+  return (
+    <div className="flex min-h-[70vh] items-center justify-center bg-white px-4 py-16">
+      <div className="w-full max-w-sm text-center">
+        {picks.length === 3 ? (
+          <div className="flex items-end justify-center" aria-hidden="true">
+            {picks.map((p, i) => (
+              <Link
+                key={p.id}
+                to={`/products/${p.slug}`}
+                tabIndex={-1}
+                className={`group block shrink-0 overflow-hidden rounded-2xl bg-neutral-100 shadow-lg ring-4 ring-white transition-transform duration-300 hover:z-20 hover:-translate-y-2 hover:rotate-0 ${
+                  i === 1 ? 'h-36 w-36' : 'h-28 w-28'
+                } ${fan[i]}`}
+              >
+                <img
+                  src={p.img}
+                  alt=""
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-neutral-100 text-gray-700">
+            <Icon name="shopping_bag" className="h-8 w-8" />
+          </div>
+        )}
+
+        <h1 className="mt-10 text-2xl font-bold tracking-tight text-gray-900">
+          {isFirstTimer ? 'Your first pair is waiting' : 'Ready for a new pair?'}
+        </h1>
+        <p className="mt-2 text-sm text-gray-500">Free delivery · Easy size exchange · Pay on delivery</p>
+
+        <button
+          type="button"
+          onClick={onShop}
+          className="mt-7 inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-8 text-sm font-semibold text-white transition-colors hover:bg-[#8A2600]"
+        >
+          Find your pair
+          <Icon name="chevron_right" className="h-4 w-4" />
+        </button>
+
+        {wishlistCount > 0 && (
+          <Link
+            to="/profile?tab=wishlist"
+            className="mt-4 block text-sm font-medium text-gray-600 underline-offset-4 hover:text-gray-900 hover:underline"
+          >
+            Your wishlist has {wishlistCount} {wishlistCount === 1 ? 'pair' : 'pairs'}
+          </Link>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -629,33 +703,10 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
   // ---------------------------------------------------------------------------
   if (cartItems.length === 0) {
     return (
-      <div className="flex min-h-[65vh] items-center justify-center bg-white px-4 py-16">
+      <>
         {seo}
-        <div className="max-w-sm text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-neutral-100 text-gray-700">
-            <Icon name="shopping_bag" className="h-7 w-7" />
-          </div>
-          <h1 className="mt-5 text-2xl font-bold tracking-tight text-gray-900">Your bag is empty</h1>
-          <p className="mt-2 text-sm text-gray-600">
-            Find your next favourite pair — festive juttis, everyday slip-ons, sneakers and more.
-          </p>
-          <div className="mt-6 flex flex-col gap-3">
-            <button
-              type="button"
-              onClick={handleContinueShopping}
-              className="h-12 cursor-pointer rounded-xl bg-primary px-6 text-sm font-semibold text-white hover:bg-[#8A2600]"
-            >
-              Start shopping
-            </button>
-            <Link
-              to="/profile?tab=wishlist"
-              className="flex h-12 items-center justify-center rounded-xl border border-gray-300 px-6 text-sm font-semibold text-gray-900 hover:bg-gray-50"
-            >
-              View wishlist
-            </Link>
-          </div>
-        </div>
-      </div>
+        <EmptyBag onShop={handleContinueShopping} />
+      </>
     );
   }
 

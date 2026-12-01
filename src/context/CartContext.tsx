@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
+import { useProductCatalog } from './ProductContext';
 
 export interface CartItem {
   id: string;
@@ -29,13 +30,17 @@ interface CartContextType {
 }
 
 const INITIAL_CART: CartItem[] = [];
+const STORAGE_KEY = 'craftyoursole_cart';
+const LEGACY_STORAGE_KEY = 'desikicks_cart';
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [cartItems, setCartItems] = useState<CartItem[]>(() => {
+  const [storedItems, setCartItems] = useState<CartItem[]>(() => {
     try {
-      const saved = localStorage.getItem('craftyoursole_cart') || localStorage.getItem('desikicks_cart');
+      // The legacy pre-rebrand cart only ever held demo items — discard it.
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+      const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed;
@@ -46,13 +51,39 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return INITIAL_CART;
   });
 
+  const { products } = useProductCatalog();
+
+  /**
+   * The bag only shows items that exist in the live catalog, with live name, price and image.
+   * This drops demo/fallback products and stale prices saved in the browser.
+   * While the catalog is still empty (not loaded yet / no backend), stored items are shown as-is.
+   */
+  const cartItems = useMemo(() => {
+    if (products.length === 0) return storedItems;
+    return storedItems.flatMap((item) => {
+      const product = products.find((p) => p.id === item.productId || p.slug === item.productId);
+      if (!product || !product.isActive) return [];
+      return [{
+        ...item,
+        productId: product.id,
+        name: product.name,
+        category: product.category,
+        price: product.price,
+        originalPrice: product.originalPrice,
+        img: product.img || item.img,
+      }];
+    });
+  }, [storedItems, products]);
+
   useEffect(() => {
     try {
-      localStorage.setItem('craftyoursole_cart', JSON.stringify(cartItems));
+      // Persist what the shopper added (not the filtered view), so a briefly stale catalog
+      // cache can never permanently delete a real item.
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(storedItems));
     } catch {
       // Ignore
     }
-  }, [cartItems]);
+  }, [storedItems]);
 
   const addToCart = (item: Omit<CartItem, 'quantity'>) => {
     setCartItems((prev) => {
