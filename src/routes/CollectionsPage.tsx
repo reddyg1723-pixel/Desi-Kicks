@@ -264,31 +264,80 @@ export function CollectionsPage() {
 
         {/* Product Grid / Empty States */}
         {displayProducts.length === 0 ? (
-          <div className="bg-white rounded-3xl border border-gray-200/90 p-10 md:p-14 text-center max-w-lg mx-auto my-8 shadow-xs">
-            <div className="w-16 h-16 bg-gray-100 text-gray-400 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <Icon name="search" className="w-8 h-8" />
+          <section
+            aria-live="polite"
+            className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#FBF5F1] to-white px-6 py-12 sm:px-12 sm:py-16 text-center"
+          >
+            {/* Soft decorative glow */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"
+            />
+
+            <div className="relative mx-auto max-w-xl">
+              <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-white text-primary shadow-sm ring-1 ring-primary/15">
+                <Icon name="package" className="h-6 w-6" />
+              </div>
+
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+                {selectedSubcategory !== 'All' ? 'Coming soon' : 'Nothing here yet'}
+              </p>
+              <h3 className="mt-2 font-anton text-2xl sm:text-3xl uppercase tracking-wide text-gray-900">
+                {selectedSubcategory !== 'All'
+                  ? `${selectedSubcategory} are being crafted`
+                  : 'New styles are on the way'}
+              </h3>
+              <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-gray-600">
+                We’re handcrafting fresh pairs for this range right now. In the meantime, explore
+                the rest of the {activeCollection ? activeCollection.name.toLowerCase() : ''}{' '}
+                collection — every pair ships free across India.
+              </p>
+
+              <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button
+                  onClick={resetFilters}
+                  className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-7 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-sm transition-colors hover:bg-[#5E0018] cursor-pointer"
+                >
+                  {activeCollection ? `Shop all ${activeCollection.name}` : 'Shop all footwear'}
+                  <Icon name="chevron_right" className="h-4 w-4" />
+                </button>
+                <Link
+                  to="/"
+                  className="inline-flex w-full sm:w-auto items-center justify-center rounded-full border border-gray-300 bg-white px-7 py-3 text-xs font-bold uppercase tracking-wider text-gray-800 transition-colors hover:border-gray-900"
+                >
+                  Back to Home
+                </Link>
+              </div>
+
+              {/* Suggest subcategories that actually have stock */}
+              {(() => {
+                const suggestions = [...subcategoryCounts.entries()]
+                  .filter(([name]) => name.toLowerCase() !== selectedSubcategory.toLowerCase())
+                  .sort((a, b) => b[1] - a[1])
+                  .slice(0, 5);
+                if (suggestions.length === 0) return null;
+                return (
+                  <div className="mt-10 border-t border-gray-200/80 pt-6">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-500">
+                      Popular right now
+                    </p>
+                    <div className="mt-3 flex flex-wrap justify-center gap-2">
+                      {suggestions.map(([name, count]) => (
+                        <button
+                          key={name}
+                          onClick={() => setSelectedSubcategory(name)}
+                          className="rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-800 transition-all hover:border-primary hover:text-primary cursor-pointer"
+                        >
+                          {name}
+                          <span className="ml-1.5 text-gray-400">{count}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
-            <h3 className="font-anton text-xl text-gray-900 tracking-wide uppercase">
-              No Footwear Matches Your Filter Criteria
-            </h3>
-            <p className="text-gray-500 text-xs sm:text-sm mt-2 leading-relaxed">
-              We couldn’t find any pairs matching your selected subcategory in this collection.
-            </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
-              <button
-                onClick={resetFilters}
-                className="px-6 py-2.5 bg-primary hover:bg-[#5E0018] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-xs"
-              >
-                Reset Filter
-              </button>
-              <Link
-                to="/"
-                className="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold rounded-xl transition-colors"
-              >
-                Back to Home
-              </Link>
-            </div>
-          </div>
+          </section>
         ) : (
           <div>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
