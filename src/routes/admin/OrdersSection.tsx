@@ -1,7 +1,6 @@
 import { useState, useMemo } from 'react';
 import { Icon } from '../../components/ui/Icon';
-import type { Order, OrderStatus, OrderItem, ShippingLabelData } from '../../types/order';
-import { ShippingLabelModal } from './ShippingLabelModal';
+import type { Order, OrderStatus, OrderItem } from '../../types/order';
 import { DeclineOrderModal } from './DeclineOrderModal';
 import { logAdminActivity } from '../../lib/securityService';
 
@@ -11,46 +10,21 @@ interface OrdersSectionProps {
     id: string,
     status: OrderStatus,
     metadata?: {
-      shippingLabel?: ShippingLabelData;
       cancellationReason?: string;
     }
   ) => void;
-  onResetDemo: () => void;
   onClearAll: () => void;
   showToast: (msg: string) => void;
-}
-
-function generateShippingLabel(ord: Order): ShippingLabelData {
-  const digits = ord.orderNumber.replace(/[^0-9]/g, '') || String(Date.now()).slice(-6);
-  const awbSuffix = `${digits}948`.slice(0, 9);
-  return {
-    awbNumber: `AWB-SR-${awbSuffix}`,
-    courierName: 'BlueDart Air Express',
-    serviceType: 'Direct Surface & Air Cargo',
-    routingCode: 'DEL / JPR / AIR-01',
-    weightKg: 0.85,
-    dimensionsCm: '32 x 20 x 12 cm',
-    generatedAt: new Date().toISOString(),
-    dispatchHub: {
-      name: 'CraftYourSole Central Artisan Fulfillment Hub',
-      address: 'Plot 14, Leather Artisan Zone, Sitapura',
-      city: 'Jaipur',
-      state: 'Rajasthan',
-      pincode: '302022',
-    },
-  };
 }
 
 export function OrdersSection({
   orders,
   onUpdateStatus,
-  onResetDemo,
   onClearAll,
   showToast,
 }: OrdersSectionProps) {
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<string>('All');
-  const [selectedLabelOrder, setSelectedLabelOrder] = useState<Order | null>(null);
   const [decliningOrder, setDecliningOrder] = useState<Order | null>(null);
 
   const filteredOrders = useMemo(() => {
@@ -59,35 +33,28 @@ export function OrdersSection({
         o.orderNumber.toLowerCase().includes(orderSearch.toLowerCase()) ||
         o.customerName.toLowerCase().includes(orderSearch.toLowerCase()) ||
         o.customerEmail.toLowerCase().includes(orderSearch.toLowerCase()) ||
-        (o.shippingLabel?.awbNumber || '').toLowerCase().includes(orderSearch.toLowerCase());
+        (o.awbCode || '').toLowerCase().includes(orderSearch.toLowerCase());
       const matchesStatus = orderStatusFilter === 'All' || o.orderStatus === orderStatusFilter;
       return matchesSearch && matchesStatus;
     });
   }, [orders, orderSearch, orderStatusFilter]);
 
-  // Accept incoming order -> automatically transitions to SHIPPED & generates shipping label
+  // Accept incoming order -> transitions to SHIPPED. The AWB comes from NimbusPost at checkout.
   const handleAcceptOrder = (ord: Order) => {
-    const shippingLabel = generateShippingLabel(ord);
-
-    onUpdateStatus(ord.id, 'SHIPPED', { shippingLabel });
+    onUpdateStatus(ord.id, 'SHIPPED');
     logAdminActivity({
       actorEmail: 'admin@craftyoursole.in',
       actionType: 'ORDER_ACTION',
       entityType: 'order',
       entityId: ord.orderNumber,
-      actionSummary: `Accepted Order #${ord.orderNumber}: Transitioned to SHIPPED & generated carrier label (${shippingLabel.awbNumber})`,
+      actionSummary: `Accepted Order #${ord.orderNumber}: Transitioned to SHIPPED`,
       details: {
-        awb: shippingLabel.awbNumber,
-        courier: shippingLabel.courierName,
+        awb: ord.awbCode ?? null,
+        courier: ord.courierName ?? null,
         total: ord.totalAmount,
       },
     });
-    setSelectedLabelOrder({
-      ...ord,
-      orderStatus: 'SHIPPED',
-      shippingLabel,
-    });
-    showToast(`✓ Order #${ord.orderNumber} Accepted! Transitioned to SHIPPED & generated AWB label.`);
+    showToast(`✓ Order #${ord.orderNumber} Accepted and marked SHIPPED.`);
   };
 
   // Decline incoming order -> transitions to CANCELLED
@@ -122,7 +89,7 @@ export function OrdersSection({
                 Incoming Orders Awaiting Merchant Approval
               </h3>
               <p className="text-[11px] text-amber-800">
-                Accepting an order automatically shifts its status to <strong>SHIPPED</strong> and creates an official carrier shipping label.
+                Accepting an order shifts its status to <strong>SHIPPED</strong>.
               </p>
             </div>
           </div>
@@ -160,17 +127,6 @@ export function OrdersSection({
         </select>
 
         <div className="flex items-center gap-2 ml-auto">
-          <button
-            onClick={() => {
-              if (confirm('Load demo test orders with incoming pending requests?')) {
-                onResetDemo();
-                showToast('Demo orders loaded with pending approval requests.');
-              }
-            }}
-            className="px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition cursor-pointer"
-          >
-            Load Demo Orders
-          </button>
           <button
             onClick={() => {
               if (confirm('Clear all order history?')) {
@@ -238,9 +194,9 @@ export function OrdersSection({
                     {ord.paymentMethod} · {ord.paymentStatus}
                   </span>
 
-                  {ord.shippingLabel?.awbNumber && (
+                  {ord.awbCode && (
                     <span className="text-[10px] font-mono bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded">
-                      AWB: {ord.shippingLabel.awbNumber}
+                      AWB: {ord.awbCode}
                     </span>
                   )}
                 </div>
@@ -304,7 +260,7 @@ export function OrdersSection({
                       <button
                         onClick={() => handleAcceptOrder(ord)}
                         className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer flex items-center gap-1.5"
-                        title="Accept order, transition to SHIPPED, and generate shipping label"
+                        title="Accept order and mark it SHIPPED"
                       >
                         <span>✓</span>
                         <span>Accept &amp; Ship</span>
@@ -324,14 +280,6 @@ export function OrdersSection({
                   {isShipped && (
                     <>
                       <button
-                        onClick={() => setSelectedLabelOrder(ord)}
-                        className="px-3 py-2 bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 active:scale-95 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
-                        title="View & print carrier shipping label"
-                      >
-                        <span>📄</span>
-                        <span>Shipping Label</span>
-                      </button>
-                      <button
                         onClick={() => {
                           onUpdateStatus(ord.id, 'DELIVERED');
                           showToast(`Order #${ord.orderNumber} confirmed DELIVERED.`);
@@ -347,12 +295,6 @@ export function OrdersSection({
                   {/* DELIVERED ORDER ACTIONS */}
                   {isDelivered && (
                     <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setSelectedLabelOrder(ord)}
-                        className="px-2.5 py-1.5 border border-gray-200 text-gray-600 hover:bg-gray-50 rounded-lg text-xs font-medium cursor-pointer"
-                      >
-                        View AWB
-                      </button>
                       <span className="text-xs font-bold text-emerald-600 flex items-center gap-1">
                         ✓ Delivered
                       </span>
@@ -380,19 +322,13 @@ export function OrdersSection({
             <p className="text-sm text-gray-400 max-w-sm mx-auto">
               {orderSearch || orderStatusFilter !== 'All'
                 ? 'No orders match your active search or status filters.'
-                : 'Incoming storefront orders will appear here for merchant review and one-click shipping label generation.'}
+                : 'Incoming storefront orders will appear here for merchant review.'}
             </p>
           </div>
         )}
       </div>
 
-      {/* MODAL 1: CARRIER SHIPPING LABEL & PRINTING */}
-      <ShippingLabelModal
-        order={selectedLabelOrder}
-        onClose={() => setSelectedLabelOrder(null)}
-      />
-
-      {/* MODAL 2: DECLINE ORDER REASON CONFIRMATION */}
+      {/* DECLINE ORDER REASON CONFIRMATION */}
       <DeclineOrderModal
         order={decliningOrder}
         onClose={() => setDecliningOrder(null)}

@@ -187,5 +187,5 @@ CREATE POLICY "expenses_delete" ON public.expenses
 -- 6. FIRST SUPER ADMIN ----------------------------------------------------------
 -- >>> CHANGE THIS E-MAIL to the address the owner will sign in with. <<<
 INSERT INTO public.admin_members (email, display_name, role, invited_by)
-VALUES ('owner@example.com', 'Owner', 'super_admin', 'setup-script')
+VALUES ('admin@craftyoursole.in', 'Owner', 'super_admin', 'setup-script')
 ON CONFLICT (email) DO NOTHING;

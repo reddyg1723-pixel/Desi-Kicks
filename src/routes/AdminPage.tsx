@@ -86,7 +86,7 @@ export function AdminPage() {
     toggleProductStatus,
     resetToDefaultCatalog,
   } = useProductCatalog();
-  const { orders, updateOrderStatus, metrics, clearAllOrders, resetOrders, loadAllOrders } = useOrders();
+  const { orders, updateOrderStatus, metrics, clearAllOrders, loadAllOrders } = useOrders();
   const {
     slides: heroSlides,
     activeSlides: activeHeroSlides,
@@ -902,13 +902,6 @@ export function AdminPage() {
                       return;
                     }
                     return updateOrderStatus(...args);
-                  }}
-                  onResetDemo={() => {
-                    if (!access.isSuper) {
-                      denied('resetting orders');
-                      return;
-                    }
-                    resetOrders();
                   }}
                   onClearAll={() => {
                     if (!access.isSuper) {

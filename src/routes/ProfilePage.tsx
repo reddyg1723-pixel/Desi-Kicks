@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon } from '../components/ui/Icon';
 import type { IconName } from '../components/ui/Icon';
@@ -10,14 +10,17 @@ import { useAuth } from '../context/AuthContext';
 import { useWishlist, type WishlistItem } from '../context/WishlistContext';
 import { createReturnExchangeInSupabase, isSupabaseConfigured } from '../lib/supabase';
 import { OrderTrackingModal } from '../components/OrderTrackingModal';
-import type { Order } from '../types/order';
+import type { Order, OrderStatus } from '../types/order';
 
 interface ProfilePageProps {
   onBackToHome?: () => void;
   onNavigateToCart?: () => void;
 }
 
-type TabType = 'orders' | 'wishlist' | 'addresses' | 'sizes' | 'wallet' | 'settings';
+const TAB_IDS = ['orders', 'wishlist', 'addresses', 'sizes', 'wallet', 'settings'] as const;
+type TabType = (typeof TAB_IDS)[number];
+const isTabType = (value: string | null): value is TabType =>
+  value !== null && (TAB_IDS as readonly string[]).includes(value);
 
 interface SavedAddress {
   id: string;
@@ -38,7 +41,32 @@ interface FitProfile {
   footLengthCm: string;
 }
 
+interface NotificationSettings {
+  whatsapp: boolean;
+  sms: boolean;
+  email: boolean;
+  dropAlerts: boolean;
+}
+
+interface ProfileSettings {
+  fullName: string;
+  phone: string;
+  email: string;
+}
+
+interface ExchangeRequest {
+  id: string;
+  orderNumber: string;
+  productName: string;
+  oldSize: string;
+  requestedSize: string;
+  reason: string;
+  createdAt: string;
+  status: string;
+}
+
 const SAVED_ADDRESSES_KEY = 'craftyoursole_saved_addresses';
+// Single-address key read by CartPage to prefill checkout.
 const LEGACY_ADDRESS_KEY = 'craftyoursole_saved_address';
 const SAVED_SIZES_KEY = 'craftyoursole_user_sizes';
 const SAVED_PROFILE_KEY = 'craftyoursole_user_profile';
@@ -49,13 +77,229 @@ const AVAILABLE_SIZES = ['UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11'];
 const WIDTH_OPTIONS = ['Standard Indian Wide', 'Slim Fit', 'Extra Broad / High Arch'];
 
 const SIZE_CONVERSION_TABLE = [
-  { uk: 'UK 6', us: 'US 7', eu: 'EU 40', cm: '25.0 cm' },
-  { uk: 'UK 7', us: 'US 8', eu: 'EU 41', cm: '25.8 cm' },
-  { uk: 'UK 8', us: 'US 9', eu: 'EU 42', cm: '26.5 cm' },
-  { uk: 'UK 9', us: 'US 10', eu: 'EU 43', cm: '27.3 cm' },
-  { uk: 'UK 10', us: 'US 11', eu: 'EU 44', cm: '28.0 cm' },
-  { uk: 'UK 11', us: 'US 12', eu: 'EU 45', cm: '28.8 cm' },
+  { uk: 'UK 6', us: 'US 7', eu: 'EU 40', cm: 25.0 },
+  { uk: 'UK 7', us: 'US 8', eu: 'EU 41', cm: 25.8 },
+  { uk: 'UK 8', us: 'US 9', eu: 'EU 42', cm: 26.5 },
+  { uk: 'UK 9', us: 'US 10', eu: 'EU 43', cm: 27.3 },
+  { uk: 'UK 10', us: 'US 11', eu: 'EU 44', cm: 28.0 },
+  { uk: 'UK 11', us: 'US 12', eu: 'EU 45', cm: 28.8 },
 ];
+const MIN_FOOT_LENGTH_CM = 20;
+const MAX_FOOT_LENGTH_CM = 32;
+
+const DEFAULT_FIT_PROFILE: FitProfile = {
+  size: 'UK 8',
+  footWidth: 'Standard Indian Wide',
+  footLengthCm: '26.5',
+};
+
+const DEFAULT_NOTIFICATIONS: NotificationSettings = {
+  whatsapp: true,
+  sms: true,
+  email: false,
+  dropAlerts: true,
+};
+
+const EXCHANGE_REASONS = [
+  'Size runs too tight / narrow',
+  'Size runs too loose / long',
+  'Arch comfort or width preference',
+  'Quality check or minor stitch defect',
+];
+
+
+const ORDER_STEP: Record<OrderStatus, number> = {
+  PENDING: 1,
+  PACKING: 2,
+  SHIPPED: 3,
+  DELIVERED: 4,
+  CANCELLED: 0,
+};
+
+const STATUS_BADGE_CLASS: Record<OrderStatus, string> = {
+  PENDING: 'bg-amber-50 text-amber-700 border border-amber-200',
+  PACKING: 'bg-amber-50 text-amber-700 border border-amber-200',
+  SHIPPED: 'bg-blue-50 text-blue-700 border border-blue-200',
+  DELIVERED: 'bg-green-50 text-green-700 border border-green-200',
+  CANCELLED: 'bg-red-50 text-red-700 border border-red-200',
+};
+
+const ORDER_STEPS = [
+  { label: 'Placed', step: 1 },
+  { label: 'Artisan QC', step: 2 },
+  { label: 'In Transit', step: 3 },
+  { label: 'Delivered', step: 4 },
+];
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** Reads a JSON object from localStorage, filling any missing keys from `fallback`. */
+function readStoredObject<T extends object>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { ...fallback, ...(parsed as Partial<T>) };
+    }
+  } catch {
+    // corrupt or unavailable storage
+  }
+  return fallback;
+}
+
+function readStoredArray<T>(key: string): T[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** localStorage writes throw in private mode / when quota is full; never let that crash a handler. */
+function writeStored(key: string, value: unknown): boolean {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function removeStored(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+}
+
+const last10Digits = (value?: string | null) => (value ?? '').replace(/\D/g, '').slice(-10);
+
+const formatPhone = (value?: string | null) => {
+  const digits = last10Digits(value);
+  return digits ? `+91 ${digits}` : '—';
+};
+
+const isValidIndianMobile = (value: string) => /^[6-9]\d{9}$/.test(value);
+const isValidPincode = (value: string) => /^[1-9]\d{5}$/.test(value);
+
+const formatINR = (value: number) => `₹${value.toLocaleString('en-IN')}`;
+
+const formatDate = (iso: string) => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('en-IN');
+};
+
+/** Guarantees exactly one default address (the first flagged one, else the first entry). */
+function normalizeDefaultAddress(list: SavedAddress[]): SavedAddress[] {
+  if (list.length === 0) return list;
+  const defaultIndex = Math.max(0, list.findIndex((a) => a.isDefault));
+  return list.map((a, i) => (a.isDefault === (i === defaultIndex) ? a : { ...a, isDefault: i === defaultIndex }));
+}
+
+function persistAddresses(list: SavedAddress[]) {
+  writeStored(SAVED_ADDRESSES_KEY, list);
+  // Keep CartPage's single-address prefill in sync, in the shape it expects.
+  const defaultAddr = list.find((a) => a.isDefault) || list[0];
+  if (defaultAddr) {
+    const { fullName, phone, email, street, city, state, pincode } = defaultAddr;
+    writeStored(LEGACY_ADDRESS_KEY, { fullName, phone, email, street, city, state, pincode });
+  } else {
+    removeStored(LEGACY_ADDRESS_KEY);
+  }
+}
+
+function loadInitialAddresses(): SavedAddress[] {
+  const stored = readStoredArray<SavedAddress>(SAVED_ADDRESSES_KEY);
+  if (stored.length > 0) return normalizeDefaultAddress(stored);
+
+  // Migrate the legacy single address (also written by CartPage at checkout).
+  const legacy = readStoredObject<Partial<SavedAddress>>(LEGACY_ADDRESS_KEY, {});
+  if (legacy.fullName) {
+    return [
+      {
+        id: 'addr-1',
+        tag: 'Home',
+        fullName: legacy.fullName,
+        phone: legacy.phone ?? '',
+        email: legacy.email ?? '',
+        street: legacy.street ?? '',
+        city: legacy.city ?? '',
+        state: legacy.state ?? '',
+        pincode: legacy.pincode ?? '',
+        isDefault: true,
+      },
+    ];
+  }
+  return [];
+}
+
+/** Suggest the next size up (or down at the top of the range) for an exchange. */
+function suggestExchangeSize(currentSize: string, fallback: string): string {
+  const index = AVAILABLE_SIZES.indexOf(currentSize);
+  if (index === -1) return fallback;
+  return AVAILABLE_SIZES[index + 1] ?? AVAILABLE_SIZES[index - 1] ?? fallback;
+}
+
+function suggestSizeFromLength(lengthCm: number): string | null {
+  if (!Number.isFinite(lengthCm)) return null;
+  // Smallest size whose last fits the foot; clamp to the largest we make.
+  const fit = SIZE_CONVERSION_TABLE.find((row) => row.cm >= lengthCm);
+  return (fit ?? SIZE_CONVERSION_TABLE[SIZE_CONVERSION_TABLE.length - 1]).uk;
+}
+
+function getAuthErrorMessage(err: unknown): string | null {
+  const code = typeof err === 'object' && err && 'code' in err ? String((err as { code: unknown }).code) : '';
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return null;
+  if (code === 'auth/popup-blocked') return 'Your browser blocked the sign-in popup. Allow popups and try again.';
+  if (code === 'auth/network-request-failed') return 'Network error. Check your connection and try again.';
+  return 'Sign-in failed. Please try again.';
+}
+
+/** A value that clears itself after `durationMs`; re-flashing restarts the timer. */
+function useFlash<T>(durationMs: number) {
+  const [value, setValue] = useState<T | null>(null);
+  const timerRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(timerRef.current), []);
+
+  const flash = useCallback(
+    (next: T) => {
+      window.clearTimeout(timerRef.current);
+      setValue(next);
+      timerRef.current = window.setTimeout(() => setValue(null), durationMs);
+    },
+    [durationMs]
+  );
+
+  const clear = useCallback(() => {
+    window.clearTimeout(timerRef.current);
+    setValue(null);
+  }, []);
+
+  return [value, flash, clear] as const;
+}
+
+/** Escape-to-close and background scroll lock for a modal dialog. */
+function useDialog(isOpen: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+}
 
 export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps = {}) {
   const navigate = useNavigate();
@@ -63,24 +307,26 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
   const handleHome = onBackToHome || (() => navigate('/'));
   const handleCart = onNavigateToCart || (() => navigate('/cart'));
 
-  const activeTab: TabType = useMemo(() => {
-    const tab = searchParams.get('tab') as TabType;
-    if (['orders', 'wishlist', 'addresses', 'sizes', 'wallet', 'settings'].includes(tab)) {
-      return tab;
-    }
-    return 'orders';
-  }, [searchParams]);
+  const tabParam = searchParams.get('tab');
+  const activeTab: TabType = isTabType(tabParam) ? tabParam : 'orders';
 
   const setActiveTab = (tab: TabType) => {
-    setSearchParams({ tab });
+    // Preserve any other query params (utm, etc.) instead of wiping them.
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', tab);
+      return next;
+    });
   };
 
-  const [copiedReferral, setCopiedReferral] = useState(false);
-  const [savedFeedback, setSavedFeedback] = useState(false);
-  const [bagFeedback, setBagFeedback] = useState<string | null>(null);
+  const [savedFeedback, flashSavedFeedback] = useFlash<true>(2500);
+  const [bagFeedback, flashBagFeedback] = useFlash<string>(3000);
+  const [fitSavedToast, flashFitSaved] = useFlash<true>(2000);
+  const [exchangeToast, flashExchangeToast, clearExchangeToast] = useFlash<string>(6000);
+
   const { addToCart } = useCart();
   const { orders, syncCustomerOrders } = useOrders();
-  const { currentUser, signInWithGoogle, logOut } = useAuth();
+  const { currentUser, loading: authLoading, signInWithGoogle, logOut } = useAuth();
   const { wishlist, removeFromWishlist } = useWishlist();
 
   // Sync customer's past orders across devices from Supabase
@@ -90,6 +336,22 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
     }
   }, [currentUser?.email, currentUser?.phoneNumber, syncCustomerOrders]);
 
+  // The order store is device-wide: on a shared browser it can hold other
+  // people's orders. Only show the ones that belong to this shopper.
+  const myOrders = useMemo(() => {
+    const email = currentUser?.email?.trim().toLowerCase();
+    const phone = last10Digits(currentUser?.phoneNumber);
+    const visible = orders.filter((o) => {
+      if (!currentUser) return true; // guest: orders placed on this device
+      return (
+        (!!email && o.customerEmail?.trim().toLowerCase() === email) ||
+        (!!phone && last10Digits(o.customerPhone) === phone)
+      );
+    });
+    const time = (o: Order) => Date.parse(o.createdAt) || 0;
+    return [...visible].sort((a, b) => time(b) - time(a));
+  }, [orders, currentUser]);
+
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -97,53 +359,27 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
   const [trackingOrder, setTrackingOrder] = useState<Order | null>(null);
   const [exchangeOrder, setExchangeOrder] = useState<Order | null>(null);
   const [exchangeItemIndex, setExchangeItemIndex] = useState(0);
-  const [exchangeSize, setExchangeSize] = useState('UK 8');
-  const [exchangeReason, setExchangeReason] = useState('Size runs too tight / narrow');
-  const [exchangeToast, setExchangeToast] = useState<string | null>(null);
+  const [exchangeSize, setExchangeSize] = useState(DEFAULT_FIT_PROFILE.size);
+  const [exchangeReason, setExchangeReason] = useState(EXCHANGE_REASONS[0]);
+  const [exchangeError, setExchangeError] = useState<string | null>(null);
+  const [isSubmittingExchange, setIsSubmittingExchange] = useState(false);
+  const [exchangeRequests, setExchangeRequests] = useState<ExchangeRequest[]>(() =>
+    readStoredArray<ExchangeRequest>(SAVED_EXCHANGES_KEY)
+  );
 
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
 
   // Address State: Multi-address support
-  const [addresses, setAddresses] = useState<SavedAddress[]>(() => {
-    try {
-      const stored = localStorage.getItem(SAVED_ADDRESSES_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-      // Check legacy single address
-      const legacy = localStorage.getItem(LEGACY_ADDRESS_KEY);
-      if (legacy) {
-        const parsedLegacy = JSON.parse(legacy);
-        if (parsedLegacy && parsedLegacy.fullName) {
-          const migrated: SavedAddress = {
-            id: 'addr-1',
-            tag: 'Home',
-            fullName: parsedLegacy.fullName,
-            phone: parsedLegacy.phone,
-            email: parsedLegacy.email,
-            street: parsedLegacy.street,
-            city: parsedLegacy.city,
-            state: parsedLegacy.state,
-            pincode: parsedLegacy.pincode,
-            isDefault: true,
-          };
-          return [migrated];
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return [];
-  });
-
+  const [addresses, setAddresses] = useState<SavedAddress[]>(loadInitialAddresses);
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
   const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
+  const [pendingDeleteAddressId, setPendingDeleteAddressId] = useState<string | null>(null);
+  const [addressError, setAddressError] = useState<string | null>(null);
   const [addressForm, setAddressForm] = useState<Omit<SavedAddress, 'id'>>({
     tag: 'Home',
-    fullName: currentUser?.displayName || '',
+    fullName: '',
     phone: '',
-    email: currentUser?.email || '',
+    email: '',
     street: '',
     city: 'Bengaluru',
     state: 'Karnataka',
@@ -152,76 +388,39 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
   });
 
   // Fit Profile State
-  const [fitProfile, setFitProfile] = useState<FitProfile>(() => {
-    try {
-      const stored = localStorage.getItem(SAVED_SIZES_KEY);
-      if (stored) return JSON.parse(stored);
-    } catch {
-      // fallback
-    }
-    return {
-      size: 'UK 8',
-      footWidth: 'Standard Indian Wide',
-      footLengthCm: '26.5',
-    };
-  });
-  const [fitSavedToast, setFitSavedToast] = useState(false);
+  const [fitProfile, setFitProfile] = useState<FitProfile>(() =>
+    readStoredObject(SAVED_SIZES_KEY, DEFAULT_FIT_PROFILE)
+  );
+  const [footLengthDraft, setFootLengthDraft] = useState(fitProfile.footLengthCm);
+  const [footLengthError, setFootLengthError] = useState<string | null>(null);
 
   // Notification Preferences State
-  const [notificationSettings, setNotificationSettings] = useState(() => {
-    try {
-      const stored = localStorage.getItem(SAVED_NOTIF_KEY);
-      if (stored) return JSON.parse(stored);
-    } catch {
-      // fallback
-    }
-    return {
-      whatsapp: true,
-      sms: true,
-      email: false,
-      dropAlerts: true,
-    };
-  });
+  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() =>
+    readStoredObject(SAVED_NOTIF_KEY, DEFAULT_NOTIFICATIONS)
+  );
 
   // Settings form state
-  const [settingsForm, setSettingsForm] = useState(() => {
-    try {
-      const stored = localStorage.getItem(SAVED_PROFILE_KEY);
-      if (stored) return JSON.parse(stored);
-    } catch {
-      // fallback
-    }
-    return {
-      fullName: currentUser?.displayName || '',
-      phone: '',
-      email: currentUser?.email || '',
-    };
-  });
+  const [settingsForm, setSettingsForm] = useState<ProfileSettings>(() =>
+    readStoredObject<ProfileSettings>(SAVED_PROFILE_KEY, { fullName: '', phone: '', email: '' })
+  );
+  const [settingsError, setSettingsError] = useState<string | null>(null);
 
-  // Calculate real rewards & SoleCoins from placed orders
-  const earnedOrderCoins = useMemo(() => {
-    return orders.reduce((sum, ord) => sum + Math.round(ord.totalAmount * 0.05), 0);
-  }, [orders]);
+  // Auth resolves asynchronously, so `currentUser` is usually null on first render.
+  // Fill blank profile fields once it arrives without overwriting anything the user saved.
+  // (Adjusting state during render, once per signed-in user, rather than in an effect.)
+  const [prefilledForUid, setPrefilledForUid] = useState<string | null>(null);
+  if (currentUser && prefilledForUid !== currentUser.uid) {
+    setPrefilledForUid(currentUser.uid);
+    setSettingsForm((prev) => ({
+      fullName: prev.fullName || currentUser.displayName || '',
+      email: prev.email || currentUser.email || '',
+      phone: prev.phone || last10Digits(currentUser.phoneNumber),
+    }));
+  }
 
-  const welcomeCoins = currentUser ? 100 : 0;
-  const totalSoleCoins = earnedOrderCoins + welcomeCoins;
-
-  const referralCode = currentUser?.displayName
-    ? `CYS-${currentUser.displayName.split(' ')[0].toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5)}300`
-    : 'CYS-SOLE300';
-
-  const referralShareText = `Hey! Use my referral code ${referralCode} to get ₹300 OFF your first pair of handcrafted Indian footwear at CraftYourSole: https://craftyoursole.in`;
-
-  const handleCopyReferral = () => {
-    navigator.clipboard?.writeText(referralCode);
-    setCopiedReferral(true);
-    setTimeout(() => setCopiedReferral(false), 2000);
-  };
-
-  const handleWhatsAppShare = () => {
-    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(referralShareText)}`;
-    window.open(url, '_blank');
-  };
+  // SoleCoins have no backend yet (nothing credits or redeems them), so the balance is 0
+  // until a real rewards ledger exists.
+  const totalSoleCoins = 0;
 
   const handleGoogleSignIn = async () => {
     try {
@@ -229,23 +428,23 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
       setAuthError(null);
       await signInWithGoogle();
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : 'Sign-in failed. Please try again.';
-      setAuthError(errorMsg);
+      setAuthError(getAuthErrorMessage(err));
     } finally {
       setIsSigningIn(false);
     }
   };
 
+  const handleSignOut = async () => {
+    try {
+      setAuthError(null);
+      await logOut();
+    } catch {
+      setAuthError('Sign out failed. Please try again.');
+    }
+  };
+
   const handleMoveToBag = (item: WishlistItem) => {
-    const cleanPrice = typeof item.price === 'number'
-      ? item.price
-      : parseInt(String(item.price).replace(/[^0-9]/g, ''), 10) || 2995;
-    const cleanOriginalPrice = item.originalPrice
-      ? (typeof item.originalPrice === 'number'
-          ? item.originalPrice
-          : parseInt(String(item.originalPrice).replace(/[^0-9]/g, ''), 10))
-      : cleanPrice + 1000;
-    const itemSize = item.size || fitProfile.size || 'UK 8';
+    const itemSize = item.size || fitProfile.size;
     const productId = String(item.id);
 
     addToCart({
@@ -253,25 +452,28 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
       productId,
       name: item.name,
       category: item.category,
-      price: cleanPrice,
-      originalPrice: cleanOriginalPrice,
+      price: item.price,
+      // Don't invent an MRP: without one, show no discount rather than a fake ₹1000 off.
+      originalPrice: item.originalPrice ?? item.price,
       size: itemSize,
       img: item.img,
     });
 
     removeFromWishlist(item.id);
-    setBagFeedback(`✓ ${item.name} moved to your Shopping Bag!`);
-    setTimeout(() => setBagFeedback(null), 3000);
+    flashBagFeedback(`✓ ${item.name} (${itemSize}) moved to your Shopping Bag!`);
   };
 
   // Address CRUD
+  const closeAddressModal = useCallback(() => setIsAddressModalOpen(false), []);
+
   const handleOpenAddAddress = () => {
     setEditingAddressId(null);
+    setAddressError(null);
     setAddressForm({
       tag: 'Home',
-      fullName: currentUser?.displayName || '',
-      phone: '',
-      email: currentUser?.email || '',
+      fullName: settingsForm.fullName || currentUser?.displayName || '',
+      phone: last10Digits(settingsForm.phone || currentUser?.phoneNumber),
+      email: settingsForm.email || currentUser?.email || '',
       street: '',
       city: 'Bengaluru',
       state: 'Karnataka',
@@ -282,115 +484,181 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
   };
 
   const handleOpenEditAddress = (addr: SavedAddress) => {
-    setEditingAddressId(addr.id);
-    setAddressForm({
-      tag: addr.tag,
-      fullName: addr.fullName,
-      phone: addr.phone,
-      email: addr.email,
-      street: addr.street,
-      city: addr.city,
-      state: addr.state,
-      pincode: addr.pincode,
-      isDefault: addr.isDefault,
-    });
+    const { id, ...rest } = addr;
+    setEditingAddressId(id);
+    setAddressError(null);
+    setAddressForm(rest);
     setIsAddressModalOpen(true);
   };
 
   const handleSaveAddress = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!addressForm.fullName || !addressForm.phone || !addressForm.street || !addressForm.pincode) {
+    const form = {
+      ...addressForm,
+      fullName: addressForm.fullName.trim(),
+      street: addressForm.street.trim(),
+      city: addressForm.city.trim(),
+      state: addressForm.state.trim(),
+      email: addressForm.email.trim(),
+    };
+
+    if (!form.fullName || !form.street || !form.city || !form.state) {
+      setAddressError('Please fill in all required fields.');
+      return;
+    }
+    if (!isValidIndianMobile(form.phone)) {
+      setAddressError('Enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+    if (!isValidPincode(form.pincode)) {
+      setAddressError('Enter a valid 6-digit PIN code.');
       return;
     }
 
     let updatedList: SavedAddress[];
-
     if (editingAddressId) {
       updatedList = addresses.map((addr) => {
-        if (addr.id === editingAddressId) {
-          return { ...addressForm, id: editingAddressId };
-        }
-        if (addressForm.isDefault) {
-          return { ...addr, isDefault: false };
-        }
-        return addr;
+        if (addr.id === editingAddressId) return { ...form, id: editingAddressId };
+        return form.isDefault ? { ...addr, isDefault: false } : addr;
       });
     } else {
-      const newAddress: SavedAddress = {
-        ...addressForm,
-        id: `addr-${Date.now()}`,
-      };
-      if (addressForm.isDefault) {
-        updatedList = [newAddress, ...addresses.map((a) => ({ ...a, isDefault: false }))];
-      } else {
-        updatedList = [...addresses, newAddress];
-      }
+      const newAddress: SavedAddress = { ...form, id: `addr-${Date.now()}` };
+      updatedList = form.isDefault
+        ? [newAddress, ...addresses.map((a) => ({ ...a, isDefault: false }))]
+        : [...addresses, newAddress];
     }
 
+    // Unticking "default" on the only default address must not leave none.
+    updatedList = normalizeDefaultAddress(updatedList);
     setAddresses(updatedList);
-    localStorage.setItem(SAVED_ADDRESSES_KEY, JSON.stringify(updatedList));
-    // Keep single address key in sync for 1-click cart prefill
-    const defaultAddr = updatedList.find((a) => a.isDefault) || updatedList[0];
-    if (defaultAddr) {
-      localStorage.setItem(LEGACY_ADDRESS_KEY, JSON.stringify(defaultAddr));
-    }
-
+    persistAddresses(updatedList);
     setIsAddressModalOpen(false);
   };
 
   const handleDeleteAddress = (id: string) => {
-    const updated = addresses.filter((a) => a.id !== id);
-    if (updated.length > 0 && !updated.some((a) => a.isDefault)) {
-      updated[0].isDefault = true;
-    }
+    const updated = normalizeDefaultAddress(addresses.filter((a) => a.id !== id));
     setAddresses(updated);
-    localStorage.setItem(SAVED_ADDRESSES_KEY, JSON.stringify(updated));
-    const defaultAddr = updated.find((a) => a.isDefault) || updated[0];
-    if (defaultAddr) {
-      localStorage.setItem(LEGACY_ADDRESS_KEY, JSON.stringify(defaultAddr));
-    } else {
-      localStorage.removeItem(LEGACY_ADDRESS_KEY);
-    }
+    persistAddresses(updated);
+    setPendingDeleteAddressId(null);
   };
 
   const handleSetDefaultAddress = (id: string) => {
-    const updated = addresses.map((a) => ({
-      ...a,
-      isDefault: a.id === id,
-    }));
+    const updated = addresses.map((a) => ({ ...a, isDefault: a.id === id }));
     setAddresses(updated);
-    localStorage.setItem(SAVED_ADDRESSES_KEY, JSON.stringify(updated));
-    const defaultAddr = updated.find((a) => a.isDefault);
-    if (defaultAddr) {
-      localStorage.setItem(LEGACY_ADDRESS_KEY, JSON.stringify(defaultAddr));
-    }
+    persistAddresses(updated);
   };
 
   const handleUpdateFitProfile = (updates: Partial<FitProfile>) => {
-    setFitProfile((prev) => {
-      const next = { ...prev, ...updates };
-      localStorage.setItem(SAVED_SIZES_KEY, JSON.stringify(next));
-      return next;
-    });
-    setFitSavedToast(true);
-    setTimeout(() => setFitSavedToast(false), 2000);
+    const next = { ...fitProfile, ...updates };
+    setFitProfile(next);
+    writeStored(SAVED_SIZES_KEY, next);
+    flashFitSaved(true);
   };
+
+  // Saved on blur, not per keystroke, so the toast doesn't fire on every character.
+  const handleCommitFootLength = () => {
+    const trimmed = footLengthDraft.trim();
+    if (trimmed === fitProfile.footLengthCm) return;
+    const value = Number(trimmed);
+    if (!trimmed || !Number.isFinite(value) || value < MIN_FOOT_LENGTH_CM || value > MAX_FOOT_LENGTH_CM) {
+      setFootLengthError(`Enter a length between ${MIN_FOOT_LENGTH_CM} and ${MAX_FOOT_LENGTH_CM} cm.`);
+      return;
+    }
+    setFootLengthError(null);
+    const normalized = String(Math.round(value * 10) / 10);
+    setFootLengthDraft(normalized);
+    handleUpdateFitProfile({ footLengthCm: normalized });
+  };
+
+  const suggestedSize = suggestSizeFromLength(Number(fitProfile.footLengthCm));
 
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
-    localStorage.setItem(SAVED_PROFILE_KEY, JSON.stringify(settingsForm));
-    localStorage.setItem(SAVED_NOTIF_KEY, JSON.stringify(notificationSettings));
-    setSavedFeedback(true);
-    setTimeout(() => setSavedFeedback(false), 2500);
+    const phone = last10Digits(settingsForm.phone);
+    if (settingsForm.phone.trim() && !isValidIndianMobile(phone)) {
+      setSettingsError('Enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+    setSettingsError(null);
+    const next = { ...settingsForm, fullName: settingsForm.fullName.trim(), phone };
+    setSettingsForm(next);
+    const ok = writeStored(SAVED_PROFILE_KEY, next) && writeStored(SAVED_NOTIF_KEY, notificationSettings);
+    if (!ok) {
+      setSettingsError("Couldn't save on this device. Check that browser storage is enabled.");
+      return;
+    }
+    flashSavedFeedback(true);
   };
 
-  // Submit size exchange request
-  const handleSubmitExchange = (e: React.FormEvent) => {
+  // Size exchange
+  const closeExchangeModal = useCallback(() => setExchangeOrder(null), []);
+  const closeInvoiceModal = useCallback(() => setInvoiceOrder(null), []);
+
+  useDialog(!!exchangeOrder, closeExchangeModal);
+  useDialog(!!invoiceOrder, closeInvoiceModal);
+  useDialog(isAddressModalOpen, closeAddressModal);
+
+  const findExchangeRequest = (orderNumber: string, productName: string) =>
+    exchangeRequests.find((r) => r.orderNumber === orderNumber && r.productName === productName);
+
+  const handleSelectExchangeItem = (order: Order, index: number) => {
+    setExchangeItemIndex(index);
+    setExchangeSize(suggestExchangeSize(order.items[index]?.size ?? '', fitProfile.size));
+    setExchangeError(null);
+  };
+
+  const handleOpenExchange = (order: Order) => {
+    setExchangeOrder(order);
+    setExchangeReason(EXCHANGE_REASONS[0]);
+    const firstOpenIndex = order.items.findIndex(
+      (it) => !findExchangeRequest(order.orderNumber, it.productName)
+    );
+    handleSelectExchangeItem(order, Math.max(0, firstOpenIndex));
+  };
+
+  const handleSubmitExchange = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!exchangeOrder) return;
-    const targetItem = exchangeOrder.items[exchangeItemIndex] || exchangeOrder.items[0];
-    const newRequest = {
-      id: `EX-${Math.floor(100000 + Math.random() * 900000)}`,
+    if (!exchangeOrder || isSubmittingExchange) return;
+    const targetItem = exchangeOrder.items[exchangeItemIndex] ?? exchangeOrder.items[0];
+    if (!targetItem) return;
+
+    if (exchangeSize === targetItem.size) {
+      setExchangeError('Choose a size different from the one you received.');
+      return;
+    }
+    if (findExchangeRequest(exchangeOrder.orderNumber, targetItem.productName)) {
+      setExchangeError('An exchange has already been requested for this item.');
+      return;
+    }
+
+    setIsSubmittingExchange(true);
+    setExchangeError(null);
+
+    let requestId: string | null;
+    if (isSupabaseConfigured) {
+      // Wait for the server so we only confirm requests that actually exist, and
+      // show the same request number the support team sees.
+      requestId = await createReturnExchangeInSupabase({
+        orderNumber: exchangeOrder.orderNumber,
+        productName: targetItem.productName,
+        oldSize: targetItem.size,
+        requestedSize: exchangeSize,
+        reason: exchangeReason,
+        customerEmail: exchangeOrder.customerEmail || currentUser?.email || undefined,
+      }).catch(() => null);
+    } else {
+      requestId = `EX-${Math.floor(100000 + Math.random() * 900000)}`;
+    }
+
+    setIsSubmittingExchange(false);
+
+    if (!requestId) {
+      setExchangeError(`We couldn't submit your request. Please try again or email ${SUPPORT_EMAIL}.`);
+      return;
+    }
+
+    const newRequest: ExchangeRequest = {
+      id: requestId,
       orderNumber: exchangeOrder.orderNumber,
       productName: targetItem.productName,
       oldSize: targetItem.size,
@@ -399,36 +667,18 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
       createdAt: new Date().toISOString(),
       status: 'SCHEDULED_PICKUP',
     };
+    const updatedRequests = [newRequest, ...exchangeRequests];
+    setExchangeRequests(updatedRequests);
+    writeStored(SAVED_EXCHANGES_KEY, updatedRequests);
 
-    try {
-      const existing = JSON.parse(localStorage.getItem(SAVED_EXCHANGES_KEY) || '[]');
-      localStorage.setItem(SAVED_EXCHANGES_KEY, JSON.stringify([newRequest, ...existing]));
-    } catch {
-      // ignore
-    }
-
-    if (isSupabaseConfigured) {
-      createReturnExchangeInSupabase({
-        orderNumber: exchangeOrder.orderNumber,
-        productName: targetItem.productName,
-        oldSize: targetItem.size,
-        requestedSize: exchangeSize,
-        reason: exchangeReason,
-        customerEmail: exchangeOrder.customerEmail || currentUser?.email || undefined,
-      }).catch((err) => {
-        console.warn('[ProfilePage] Return exchange sync skipped:', err);
-      });
-    }
-
-    setExchangeToast(
-      `✓ Size Exchange Request #${newRequest.id} Confirmed! A courier executive will bring ${newRequest.requestedSize} to your doorstep for free replacement.`
+    flashExchangeToast(
+      `✓ Size Exchange Request #${requestId} Confirmed! A courier executive will bring ${exchangeSize} to your doorstep for free replacement.`
     );
     setExchangeOrder(null);
-    setTimeout(() => setExchangeToast(null), 6000);
   };
 
   const tabs: { id: TabType; label: string; icon: IconName; count?: number }[] = [
-    { id: 'orders', label: 'My Orders', icon: 'package', count: orders.length },
+    { id: 'orders', label: 'My Orders', icon: 'package', count: myOrders.length },
     { id: 'wishlist', label: 'Wishlist', icon: 'favorite', count: wishlist.length },
     { id: 'addresses', label: 'Saved Addresses', icon: 'map_pin', count: addresses.length },
     { id: 'sizes', label: 'My Shoe Sizes', icon: 'category' },
@@ -436,8 +686,17 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
     { id: 'settings', label: 'Account Settings', icon: 'person' },
   ];
 
+  const exchangeItem = exchangeOrder ? exchangeOrder.items[exchangeItemIndex] ?? exchangeOrder.items[0] : null;
+  const invoiceTotalLabel =
+    invoiceOrder?.paymentStatus === 'PAID'
+      ? 'Total Paid'
+      : invoiceOrder?.paymentStatus === 'REFUNDED'
+      ? 'Total (Refunded)'
+      : 'Amount Payable';
+
   return (
-    <div className="min-h-screen bg-gray-50 pb-20 md:pb-12">
+    <>
+    <div className={`min-h-screen bg-gray-50 pb-20 md:pb-12 ${invoiceOrder ? 'print:hidden' : ''}`}>
       <SeoHead
         title="My Account & Orders | CraftYourSole"
         description="Manage your CraftYourSole footwear orders, persistent wishlist, saved delivery addresses, and footwear size profile."
@@ -455,11 +714,13 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
             <Icon name="arrow_left" className="w-4 h-4" />
             <span>Back to Store</span>
           </button>
-          <div className="flex items-center gap-2 text-xs text-gray-500">
-            <span>Home</span>
-            <span>/</span>
-            <span className="text-gray-900 font-semibold">My Account</span>
-          </div>
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-gray-500">
+            <button onClick={handleHome} className="hover:text-primary cursor-pointer">
+              Home
+            </button>
+            <span aria-hidden="true">/</span>
+            <span className="text-gray-900 font-semibold" aria-current="page">My Account</span>
+          </nav>
         </div>
       </div>
 
@@ -467,6 +728,16 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
         {/* User Profile Header Card */}
         <div className="bg-white rounded-3xl p-6 md:p-8 border border-gray-200/80 shadow-xs mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            {authLoading ? (
+              // Avoid flashing "Guest Shopper" while Firebase restores the session.
+              <div className="flex items-center gap-4 md:gap-5 animate-pulse" aria-busy="true">
+                <div className="w-16 h-16 md:w-20 md:h-20 rounded-2xl bg-gray-200 shrink-0" />
+                <div className="space-y-2">
+                  <div className="h-6 w-48 rounded bg-gray-200" />
+                  <div className="h-3 w-32 rounded bg-gray-100" />
+                </div>
+              </div>
+            ) : (
             <div className="flex items-center gap-4 md:gap-5">
               {currentUser ? (
                 currentUser.photoURL ? (
@@ -477,9 +748,10 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                   />
                 ) : (
                   <div className="w-16 h-16 md:w-20 md:h-20 rounded-2xl bg-gradient-to-tr from-primary to-orange-500 text-white font-anton text-2xl md:text-3xl flex items-center justify-center shadow-md shrink-0">
-                    {currentUser.displayName
+                    {currentUser.displayName?.trim()
                       ? currentUser.displayName
-                          .split(' ')
+                          .trim()
+                          .split(/\s+/)
                           .map((n) => n[0])
                           .join('')
                           .slice(0, 2)
@@ -506,16 +778,19 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                     </p>
                     <div className="flex items-center gap-3 mt-2">
                       <span className="text-[11px] text-gray-400">
-                        CraftYourSole Member • Gold Tier
+                        CraftYourSole Member
                       </span>
                       <button
-                        onClick={() => logOut()}
+                        onClick={handleSignOut}
                         className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 hover:text-red-700 underline cursor-pointer"
                       >
                         <Icon name="log_out" className="w-3 h-3" />
                         Sign Out
                       </button>
                     </div>
+                    {authError && (
+                      <p className="text-xs text-red-600 mt-1.5 font-medium" role="alert">{authError}</p>
+                    )}
                   </>
                 ) : (
                   <>
@@ -558,23 +833,24 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                         <span>{isSigningIn ? 'Connecting to Google Cloud...' : 'Sign in with Google'}</span>
                       </button>
                       {authError && (
-                        <p className="text-xs text-red-600 mt-1.5 font-medium">{authError}</p>
+                        <p className="text-xs text-red-600 mt-1.5 font-medium" role="alert">{authError}</p>
                       )}
                     </div>
                   </>
                 )}
               </div>
             </div>
+            )}
 
             {/* Quick Stat Tiles */}
             <div className="grid grid-cols-3 gap-2.5 sm:gap-4 border-t sm:border-t-0 sm:border-l border-gray-100 pt-4 sm:pt-0 sm:pl-6">
               <div className="text-center sm:text-left">
                 <span className="text-[11px] text-gray-500 block uppercase font-medium">Orders</span>
-                <span className="font-anton text-xl md:text-2xl text-gray-900">{orders.length}</span>
+                <span className="font-anton text-xl md:text-2xl text-gray-900">{myOrders.length}</span>
               </div>
               <div className="text-center sm:text-left">
                 <span className="text-[11px] text-gray-500 block uppercase font-medium">SoleCoins</span>
-                <span className="font-anton text-xl md:text-2xl text-primary">₹{totalSoleCoins}</span>
+                <span className="font-anton text-xl md:text-2xl text-primary">{totalSoleCoins.toLocaleString('en-IN')}</span>
               </div>
               <div className="text-center sm:text-left">
                 <span className="text-[11px] text-gray-500 block uppercase font-medium">Fit Size</span>
@@ -586,11 +862,15 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
 
         {/* Global Feedback Banner */}
         {exchangeToast && (
-          <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs font-bold flex items-center justify-between animate-fade-in shadow-xs">
+          <div
+            role="status"
+            className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs font-bold flex items-center justify-between animate-fade-in shadow-xs"
+          >
             <span>{exchangeToast}</span>
             <button
-              onClick={() => setExchangeToast(null)}
-              className="text-emerald-700 hover:text-emerald-900 text-sm font-bold ml-3"
+              onClick={clearExchangeToast}
+              aria-label="Dismiss"
+              className="text-emerald-700 hover:text-emerald-900 text-sm font-bold ml-3 cursor-pointer"
             >
               ✕
             </button>
@@ -601,10 +881,16 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Tabs Sidebar */}
           <div className="lg:col-span-1">
-            <div className="bg-white rounded-2xl border border-gray-200/80 p-2 shadow-xs flex lg:flex-col overflow-x-auto gap-1">
+            <div
+              role="tablist"
+              aria-label="Account sections"
+              className="bg-white rounded-2xl border border-gray-200/80 p-2 shadow-xs flex lg:flex-col overflow-x-auto gap-1"
+            >
               {tabs.map((tab) => (
                 <button
                   key={tab.id}
+                  role="tab"
+                  aria-selected={activeTab === tab.id}
                   onClick={() => setActiveTab(tab.id)}
                   className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-xs md:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer text-left ${
                     activeTab === tab.id
@@ -655,10 +941,12 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                   <h2 className="font-anton text-xl md:text-2xl text-gray-900 uppercase tracking-wide">
                     Recent Footwear Orders
                   </h2>
-                  <span className="text-xs text-gray-500">Showing {orders.length} orders</span>
+                  <span className="text-xs text-gray-500">
+                    Showing {myOrders.length} order{myOrders.length === 1 ? '' : 's'}
+                  </span>
                 </div>
 
-                {orders.length === 0 ? (
+                {myOrders.length === 0 ? (
                   <div className="bg-white rounded-2xl p-12 text-center border border-gray-200">
                     <Icon name="package" className="w-12 h-12 text-gray-300 mx-auto mb-3" />
                     <h3 className="font-bold text-gray-900 text-base">No Footwear Orders Placed Yet</h3>
@@ -673,15 +961,14 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                     </button>
                   </div>
                 ) : (
-                  orders.map((ord) => {
-                    const statusStep =
-                      ord.orderStatus === 'DELIVERED'
-                        ? 4
-                        : ord.orderStatus === 'SHIPPED'
-                        ? 3
-                        : ord.orderStatus === 'PACKING'
-                        ? 2
-                        : 1;
+                  myOrders.map((ord) => {
+                    const statusStep = ORDER_STEP[ord.orderStatus] ?? 1;
+                    const isCancelled = ord.orderStatus === 'CANCELLED';
+                    const isDelivered = ord.orderStatus === 'DELIVERED';
+                    // Every item already has an exchange in flight → nothing left to request.
+                    const allItemsExchanged =
+                      ord.items.length > 0 &&
+                      ord.items.every((it) => findExchangeRequest(ord.orderNumber, it.productName));
 
                     return (
                       <div
@@ -694,11 +981,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                               <span className="font-bold text-gray-900 text-sm">Order #{ord.orderNumber}</span>
                               <span
                                 className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                                  ord.orderStatus === 'DELIVERED'
-                                    ? 'bg-green-50 text-green-700 border border-green-200'
-                                    : ord.orderStatus === 'SHIPPED'
-                                    ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  STATUS_BADGE_CLASS[ord.orderStatus] ?? STATUS_BADGE_CLASS.PENDING
                                 }`}
                               >
                                 {ord.orderStatus === 'SHIPPED' && (
@@ -711,71 +994,68 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                               </span>
                             </div>
                             <span className="text-xs text-gray-500 mt-0.5 block">
-                              Payment: {ord.paymentMethod} • {ord.paymentStatus} (₹{ord.totalAmount.toLocaleString('en-IN')})
+                              Placed {formatDate(ord.createdAt)} • {ord.paymentMethod} • {ord.paymentStatus} ({formatINR(ord.totalAmount)})
                             </span>
                           </div>
-                          <span className="text-xs font-semibold text-gray-700">
-                            {ord.estimatedDelivery ? `Est. Delivery: ${ord.estimatedDelivery}` : 'Standard Delivery (3-5 Days)'}
-                          </span>
-                        </div>
-
-                        {/* Order Fulfillment Stepper Bar */}
-                        <div className="mb-5 px-2 py-3 bg-gray-50/70 rounded-xl border border-gray-100">
-                          <div className="grid grid-cols-4 gap-2 text-center">
-                            <div>
-                              <div
-                                className={`h-1.5 rounded-full mb-1.5 ${
-                                  statusStep >= 1 ? 'bg-primary' : 'bg-gray-200'
-                                }`}
-                              />
-                              <span className="text-[10px] font-bold text-gray-700 block">Placed</span>
-                            </div>
-                            <div>
-                              <div
-                                className={`h-1.5 rounded-full mb-1.5 ${
-                                  statusStep >= 2 ? 'bg-primary' : 'bg-gray-200'
-                                }`}
-                              />
-                              <span className="text-[10px] font-bold text-gray-700 block">Artisan QC</span>
-                            </div>
-                            <div>
-                              <div
-                                className={`h-1.5 rounded-full mb-1.5 ${
-                                  statusStep >= 3 ? 'bg-primary' : 'bg-gray-200'
-                                }`}
-                              />
-                              <span className="text-[10px] font-bold text-gray-700 block">In Transit</span>
-                            </div>
-                            <div>
-                              <div
-                                className={`h-1.5 rounded-full mb-1.5 ${
-                                  statusStep >= 4 ? 'bg-emerald-600' : 'bg-gray-200'
-                                }`}
-                              />
-                              <span className="text-[10px] font-bold text-gray-700 block">Delivered</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* NimbusPost status banner */}
-                        <div className="bg-orange-50/70 border border-orange-200/60 rounded-xl p-2.5 my-3 flex items-center justify-between text-xs">
-                          <span className="text-gray-600 flex items-center gap-1.5 font-medium">
-                            <Icon name="truck" className="w-3.5 h-3.5 text-primary" />
-                            <span>{ord.courierName || 'NimbusPost Logistics'}:</span>
-                          </span>
-                          {ord.awbCode ? (
-                            <span className="font-mono font-bold text-primary">AWB #{ord.awbCode}</span>
-                          ) : (
-                            <span className="text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
-                              NimbusPost Synced ✓
+                          {!isCancelled && (
+                            <span className="text-xs font-semibold text-gray-700">
+                              {isDelivered
+                                ? 'Delivered'
+                                : ord.estimatedDelivery
+                                ? `Est. Delivery: ${ord.estimatedDelivery}`
+                                : 'Standard Delivery (3-5 Days)'}
                             </span>
                           )}
                         </div>
 
+                        {isCancelled ? (
+                          <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">
+                            <span className="font-bold">This order was cancelled.</span>
+                            {ord.cancellationReason && <span> Reason: {ord.cancellationReason}</span>}
+                          </div>
+                        ) : (
+                          <>
+                            {/* Order Fulfillment Stepper Bar */}
+                            <div className="mb-5 px-2 py-3 bg-gray-50/70 rounded-xl border border-gray-100">
+                              <ol className="grid grid-cols-4 gap-2 text-center">
+                                {ORDER_STEPS.map(({ label, step }) => (
+                                  <li key={label} aria-current={statusStep === step ? 'step' : undefined}>
+                                    <div
+                                      className={`h-1.5 rounded-full mb-1.5 ${
+                                        statusStep >= step
+                                          ? step === 4
+                                            ? 'bg-emerald-600'
+                                            : 'bg-primary'
+                                          : 'bg-gray-200'
+                                      }`}
+                                    />
+                                    <span className="text-[10px] font-bold text-gray-700 block">{label}</span>
+                                  </li>
+                                ))}
+                              </ol>
+                            </div>
+
+                            {/* Courier status banner */}
+                            <div className="bg-orange-50/70 border border-orange-200/60 rounded-xl p-2.5 my-3 flex items-center justify-between text-xs">
+                              <span className="text-gray-600 flex items-center gap-1.5 font-medium">
+                                <Icon name="truck" className="w-3.5 h-3.5 text-primary" />
+                                <span>{ord.courierName || 'NimbusPost Logistics'}:</span>
+                              </span>
+                              {ord.awbCode ? (
+                                <span className="font-mono font-bold text-primary">AWB #{ord.awbCode}</span>
+                              ) : (
+                                <span className="text-gray-600 font-semibold bg-white px-2 py-0.5 rounded border border-gray-200 text-[11px]">
+                                  AWB assigned at dispatch
+                                </span>
+                              )}
+                            </div>
+                          </>
+                        )}
+
                         {/* Order Items */}
                         <div className="space-y-3">
                           {ord.items.map((item, idx) => (
-                            <div key={idx} className="flex gap-4 items-center">
+                            <div key={item.id || idx} className="flex gap-4 items-center">
                               <img
                                 src={item.img}
                                 alt={item.productName}
@@ -789,8 +1069,16 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                                   Size: {item.size} • Qty: {item.quantity}
                                 </p>
                                 <span className="font-bold text-gray-900 text-sm mt-1 block">
-                                  ₹{item.price.toLocaleString('en-IN')}
+                                  {formatINR(item.price)}
                                 </span>
+                                {(() => {
+                                  const request = findExchangeRequest(ord.orderNumber, item.productName);
+                                  return request ? (
+                                    <span className="mt-1 inline-block text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded px-2 py-0.5">
+                                      Exchange #{request.id}: {request.oldSize} → {request.requestedSize}
+                                    </span>
+                                  ) : null;
+                                })()}
                               </div>
                             </div>
                           ))}
@@ -798,22 +1086,23 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
 
                         {/* Action Buttons */}
                         <div className="flex flex-wrap items-center gap-2.5 mt-5 pt-4 border-t border-gray-100">
-                          <button
-                            onClick={() => setTrackingOrder(ord)}
-                            className="bg-primary text-white text-xs font-bold px-4 py-2 rounded-xl hover:bg-[#5E0018] transition-colors cursor-pointer shadow-xs"
-                          >
-                            Track Live Delivery
-                          </button>
-                          <button
-                            onClick={() => {
-                              setExchangeOrder(ord);
-                              setExchangeItemIndex(0);
-                              setExchangeSize('UK 8');
-                            }}
-                            className="bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold px-4 py-2 rounded-xl transition-colors cursor-pointer"
-                          >
-                            Request Size Exchange (36h)
-                          </button>
+                          {!isCancelled && !isDelivered && (
+                            <button
+                              onClick={() => setTrackingOrder(ord)}
+                              className="bg-primary text-white text-xs font-bold px-4 py-2 rounded-xl hover:bg-[#5E0018] transition-colors cursor-pointer shadow-xs"
+                            >
+                              Track Live Delivery
+                            </button>
+                          )}
+                          {/* Exchanges only make sense once the pair has actually arrived. */}
+                          {isDelivered && !allItemsExchanged && (
+                            <button
+                              onClick={() => handleOpenExchange(ord)}
+                              className="bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold px-4 py-2 rounded-xl transition-colors cursor-pointer"
+                            >
+                              Request Size Exchange (36h)
+                            </button>
+                          )}
                           <button
                             onClick={() => setInvoiceOrder(ord)}
                             className="bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold px-4 py-2 rounded-xl transition-colors cursor-pointer"
@@ -849,7 +1138,10 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 </div>
 
                 {bagFeedback && (
-                  <div className="mb-4 p-3 rounded-xl bg-green-50 border border-green-200 text-green-800 text-xs font-bold flex items-center justify-between animate-fade-in shadow-xs">
+                  <div
+                    role="status"
+                    className="mb-4 p-3 rounded-xl bg-green-50 border border-green-200 text-green-800 text-xs font-bold flex items-center justify-between animate-fade-in shadow-xs"
+                  >
                     <span>{bagFeedback}</span>
                     <button
                       onClick={handleCart}
@@ -898,12 +1190,11 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                               <span className="text-xs text-gray-500">Saved Size: {item.size}</span>
                             )}
                             <div className="flex items-baseline gap-2 mt-1">
-                              <span className="font-bold text-gray-900 text-sm">
-                                {typeof item.price === 'number' ? `₹${item.price.toLocaleString('en-IN')}` : item.price}
-                              </span>
-                              {item.originalPrice && (
+                              <span className="font-bold text-gray-900 text-sm">{formatINR(item.price)}</span>
+                              {/* `&&` on a number would render a stray "0"; only strike through a real discount. */}
+                              {item.originalPrice != null && item.originalPrice > item.price && (
                                 <span className="text-xs text-gray-400 line-through">
-                                  {typeof item.originalPrice === 'number' ? `₹${item.originalPrice.toLocaleString('en-IN')}` : item.originalPrice}
+                                  {formatINR(item.originalPrice)}
                                 </span>
                               )}
                             </div>
@@ -920,6 +1211,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                               onClick={() => removeFromWishlist(item.id)}
                               className="text-gray-400 hover:text-red-500 p-1.5 transition-colors text-xs font-semibold cursor-pointer"
                               title="Remove"
+                              aria-label={`Remove ${item.name} from wishlist`}
                             >
                               ✕
                             </button>
@@ -987,21 +1279,39 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                               {addr.tag} {addr.isDefault && '• Default'}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2 text-xs">
-                            <button
-                              onClick={() => handleOpenEditAddress(addr)}
-                              className="text-gray-500 hover:text-primary font-semibold cursor-pointer"
-                            >
-                              Edit
-                            </button>
-                            <span className="text-gray-300">•</span>
-                            <button
-                              onClick={() => handleDeleteAddress(addr.id)}
-                              className="text-red-500 hover:text-red-700 font-semibold cursor-pointer"
-                            >
-                              Remove
-                            </button>
-                          </div>
+                          {pendingDeleteAddressId === addr.id ? (
+                            <div className="flex items-center gap-2 text-xs">
+                              <span className="text-gray-600 font-semibold">Remove this address?</span>
+                              <button
+                                onClick={() => handleDeleteAddress(addr.id)}
+                                className="text-red-600 hover:text-red-800 font-bold cursor-pointer"
+                              >
+                                Yes
+                              </button>
+                              <button
+                                onClick={() => setPendingDeleteAddressId(null)}
+                                className="text-gray-500 hover:text-gray-700 font-semibold cursor-pointer"
+                              >
+                                No
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2 text-xs">
+                              <button
+                                onClick={() => handleOpenEditAddress(addr)}
+                                className="text-gray-500 hover:text-primary font-semibold cursor-pointer"
+                              >
+                                Edit
+                              </button>
+                              <span className="text-gray-300" aria-hidden="true">•</span>
+                              <button
+                                onClick={() => setPendingDeleteAddressId(addr.id)}
+                                className="text-red-500 hover:text-red-700 font-semibold cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         <h4 className="font-bold text-gray-900 text-sm">{addr.fullName}</h4>
@@ -1010,7 +1320,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                           {addr.city}, {addr.state} - {addr.pincode}
                         </p>
                         <p className="text-xs text-gray-500 mt-2 font-medium">
-                          Phone: +91 {addr.phone}
+                          Phone: {formatPhone(addr.phone)}
                         </p>
 
                         {!addr.isDefault && (
@@ -1043,9 +1353,12 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 </div>
 
                 {fitSavedToast && (
-                  <div className="p-3 rounded-xl bg-green-50 border border-green-200 text-green-800 text-xs font-bold flex items-center gap-2 animate-fade-in shadow-xs">
+                  <div
+                    role="status"
+                    className="p-3 rounded-xl bg-green-50 border border-green-200 text-green-800 text-xs font-bold flex items-center gap-2 animate-fade-in shadow-xs"
+                  >
                     <Icon name="check" className="w-4 h-4 text-green-600" />
-                    <span>Fit profile saved to your account!</span>
+                    <span>Fit profile saved on this device!</span>
                   </div>
                 )}
 
@@ -1053,13 +1366,14 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 <div className="bg-white rounded-2xl border border-gray-200/90 p-6 shadow-xs space-y-6">
                   {/* Preferred Size */}
                   <div>
-                    <label className="text-xs font-bold text-gray-900 block mb-2 uppercase tracking-wider">
+                    <h3 id="fit-size-label" className="text-xs font-bold text-gray-900 block mb-2 uppercase tracking-wider">
                       Preferred Footwear Size (Indian / UK Standard)
-                    </label>
-                    <div className="flex flex-wrap gap-2.5">
+                    </h3>
+                    <div className="flex flex-wrap gap-2.5" role="group" aria-labelledby="fit-size-label">
                       {AVAILABLE_SIZES.map((size) => (
                         <button
                           key={size}
+                          aria-pressed={fitProfile.size === size}
                           onClick={() => handleUpdateFitProfile({ size })}
                           className={`px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
                             fitProfile.size === size
@@ -1075,13 +1389,14 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
 
                   {/* Foot Width */}
                   <div>
-                    <label className="text-xs font-bold text-gray-900 block mb-2 uppercase tracking-wider">
+                    <h3 id="fit-width-label" className="text-xs font-bold text-gray-900 block mb-2 uppercase tracking-wider">
                       Foot Width & Arch Profile
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="group" aria-labelledby="fit-width-label">
                       {WIDTH_OPTIONS.map((w) => (
                         <button
                           key={w}
+                          aria-pressed={fitProfile.footWidth === w}
                           onClick={() => handleUpdateFitProfile({ footWidth: w })}
                           className={`p-3.5 rounded-xl border text-left text-xs transition-all cursor-pointer ${
                             fitProfile.footWidth === w
@@ -1104,19 +1419,53 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
 
                   {/* Foot Length */}
                   <div>
-                    <label className="text-xs font-bold text-gray-900 block mb-2 uppercase tracking-wider">
+                    <label
+                      htmlFor="foot-length"
+                      className="text-xs font-bold text-gray-900 block mb-2 uppercase tracking-wider"
+                    >
                       Approximate Foot Length (cm)
                     </label>
                     <div className="flex items-center gap-3">
                       <input
+                        id="foot-length"
                         type="text"
-                        value={fitProfile.footLengthCm}
-                        onChange={(e) => handleUpdateFitProfile({ footLengthCm: e.target.value })}
+                        inputMode="decimal"
+                        value={footLengthDraft}
+                        onChange={(e) => {
+                          setFootLengthDraft(e.target.value.replace(/[^0-9.]/g, '').slice(0, 5));
+                          setFootLengthError(null);
+                        }}
+                        onBlur={handleCommitFootLength}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
                         placeholder="e.g. 26.5"
+                        aria-invalid={!!footLengthError}
+                        aria-describedby="foot-length-hint"
                         className="w-32 h-10 px-3 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-900 font-bold focus:outline-none focus:ring-2 focus:ring-primary"
                       />
-                      <span className="text-xs text-gray-500">Measure heel to longest toe in centimeters</span>
+                      <span id="foot-length-hint" className="text-xs text-gray-500">
+                        Measure heel to longest toe in centimeters
+                      </span>
                     </div>
+                    {footLengthError ? (
+                      <p className="text-xs text-red-600 font-medium mt-2" role="alert">{footLengthError}</p>
+                    ) : (
+                      suggestedSize &&
+                      suggestedSize !== fitProfile.size && (
+                        <p className="text-xs text-gray-600 mt-2">
+                          A {fitProfile.footLengthCm} cm foot usually fits{' '}
+                          <strong className="text-gray-900">{suggestedSize}</strong>.{' '}
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateFitProfile({ size: suggestedSize })}
+                            className="text-primary font-bold hover:underline cursor-pointer"
+                          >
+                            Use {suggestedSize}
+                          </button>
+                        </p>
+                      )
+                    )}
                   </div>
                 </div>
 
@@ -1151,7 +1500,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                               <td className="py-2 px-3">{row.uk} {isCurrent && '★'}</td>
                               <td className="py-2 px-3">{row.us}</td>
                               <td className="py-2 px-3">{row.eu}</td>
-                              <td className="py-2 px-3">{row.cm}</td>
+                              <td className="py-2 px-3">{row.cm.toFixed(1)} cm</td>
                             </tr>
                           );
                         })}
@@ -1166,7 +1515,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                     🛡️ CraftYourSole 100% Doorstep Fit Guarantee
                   </h4>
                   <p className="text-xs text-gray-600 leading-relaxed">
-                    Worried about ethnic Jutti or formal shoe sizing? If your pair doesn't fit like a glove, our delivery executive will bring you the adjacent size right to your doorstep for free within 7 days.
+                    Worried about ethnic Jutti or formal shoe sizing? If your pair doesn't fit like a glove, request an exchange within 36 hours of delivery and our delivery executive will bring you the adjacent size right to your doorstep for free.
                   </p>
                 </div>
               </div>
@@ -1177,23 +1526,25 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
               <div className="space-y-6">
                 <div>
                   <h2 className="font-anton text-xl md:text-2xl text-gray-900 uppercase tracking-wide">
-                    CraftYourSole Club Wallet &amp; Referral
+                    CraftYourSole Club Wallet
                   </h2>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    Earn 5% back in SoleCoins on every footwear order, plus ₹300 for every friend referral.
+                    Earn 5% back in SoleCoins on every footwear order.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
                   {/* Balance Card */}
                   <div className="bg-gradient-to-br from-gray-900 via-gray-950 to-primary text-white rounded-3xl p-6 shadow-md relative overflow-hidden flex flex-col justify-between">
                     <div>
                       <span className="text-xs text-white/70 uppercase tracking-wider font-semibold">
                         Available Store Credits
                       </span>
-                      <div className="font-anton text-4xl text-white mt-1">₹{totalSoleCoins}.00</div>
+                      <div className="font-anton text-4xl text-white mt-1">
+                        {formatINR(totalSoleCoins)}.00
+                      </div>
                       <p className="text-xs text-white/80 mt-2">
-                        Equivalent to {totalSoleCoins} SoleCoins. Auto-applied at checkout for instant discounts.
+                        Equivalent to {totalSoleCoins.toLocaleString('en-IN')} SoleCoins (1 coin = ₹1).
                       </p>
                     </div>
                     <button
@@ -1204,79 +1555,15 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                     </button>
                   </div>
 
-                  {/* Referral Card */}
-                  <div className="bg-white rounded-3xl border border-gray-200/80 p-6 shadow-xs flex flex-col justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-primary uppercase tracking-wider">
-                        Give ₹300, Get ₹300
-                      </span>
-                      <h4 className="font-anton text-xl text-gray-900 mt-0.5">
-                        Refer Friends &amp; Family
-                      </h4>
-                      <p className="text-xs text-gray-600 mt-1 leading-relaxed">
-                        Share your unique referral code. When your friend orders their first pair of footwear, you both get ₹300 in SoleCoins credited instantly.
-                      </p>
-                    </div>
-
-                    <div className="mt-4 space-y-2">
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 bg-gray-100 rounded-xl px-3 py-2 text-center font-mono font-bold text-gray-900 text-sm tracking-wider">
-                          {referralCode}
-                        </div>
-                        <button
-                          onClick={handleCopyReferral}
-                          className="bg-primary hover:bg-[#5E0018] text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-colors shrink-0 cursor-pointer shadow-xs"
-                        >
-                          {copiedReferral ? 'Copied!' : 'Copy Code'}
-                        </button>
-                      </div>
-
-                      <button
-                        onClick={handleWhatsAppShare}
-                        className="w-full inline-flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold py-2 px-3 rounded-xl transition-colors cursor-pointer"
-                      >
-                        <span>Share via WhatsApp</span>
-                      </button>
-                    </div>
-                  </div>
                 </div>
 
                 {/* Coin History */}
                 <div className="bg-white rounded-2xl border border-gray-200/80 p-6 shadow-xs">
                   <h4 className="font-bold text-gray-900 text-sm mb-3">Rewards Activity History</h4>
-                  {orders.length === 0 && !currentUser ? (
-                    <div className="py-8 text-center text-xs text-gray-400">
-                      <Icon name="card" className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                      <p className="font-bold text-gray-700">No Reward Transactions Yet</p>
-                      <p className="text-[11px] text-gray-400 mt-0.5">
-                        Place your first footwear order or sign in to start earning SoleCoins.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3 text-xs">
-                      {currentUser && (
-                        <div className="flex justify-between items-center py-2.5 border-b border-gray-100">
-                          <div>
-                            <span className="font-bold text-gray-900 block">CraftYourSole Welcome Reward</span>
-                            <span className="text-gray-400 text-[11px]">Account created &amp; verified</span>
-                          </div>
-                          <span className="text-emerald-600 font-bold text-sm">+100 Coins</span>
-                        </div>
-                      )}
-                      {orders.map((ord) => {
-                        const coins = Math.round(ord.totalAmount * 0.05);
-                        return (
-                          <div key={ord.id} className="flex justify-between items-center py-2.5 border-b border-gray-100">
-                            <div>
-                              <span className="font-bold text-gray-900 block">5% Footwear Cashback</span>
-                              <span className="text-gray-400 text-[11px]">Order #{ord.orderNumber} (₹{ord.totalAmount.toLocaleString('en-IN')})</span>
-                            </div>
-                            <span className="text-emerald-600 font-bold text-sm">+{coins} Coins</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                  <div className="py-8 text-center text-xs text-gray-400">
+                    <Icon name="card" className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                    <p className="font-bold text-gray-700">No Reward Transactions Yet</p>
+                  </div>
                 </div>
               </div>
             )}
@@ -1296,11 +1583,13 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 <form onSubmit={handleSaveSettings} className="space-y-5">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="text-xs font-bold text-gray-700 block mb-1.5">
+                      <label htmlFor="settings-name" className="text-xs font-bold text-gray-700 block mb-1.5">
                         Full Name
                       </label>
                       <input
+                        id="settings-name"
                         type="text"
+                        autoComplete="name"
                         value={settingsForm.fullName}
                         onChange={(e) => setSettingsForm({ ...settingsForm, fullName: e.target.value })}
                         placeholder="Your full name"
@@ -1308,30 +1597,43 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                       />
                     </div>
                     <div>
-                      <label className="text-xs font-bold text-gray-700 block mb-1.5">
+                      <label htmlFor="settings-phone" className="text-xs font-bold text-gray-700 block mb-1.5">
                         Phone Number
                       </label>
                       <input
+                        id="settings-phone"
                         type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
                         value={settingsForm.phone}
-                        onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })}
-                        placeholder="+91 Mobile number"
+                        onChange={(e) =>
+                          setSettingsForm({ ...settingsForm, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })
+                        }
+                        placeholder="10-digit mobile number"
                         className="w-full h-11 px-3.5 rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:bg-white"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="text-xs font-bold text-gray-700 block mb-1.5">
+                    <label htmlFor="settings-email" className="text-xs font-bold text-gray-700 block mb-1.5">
                       Email Address
                     </label>
                     <input
+                      id="settings-email"
                       type="email"
-                      value={settingsForm.email}
+                      autoComplete="email"
+                      value={currentUser?.email || settingsForm.email}
+                      // The sign-in email is the account identity (and how orders are matched),
+                      // so it can't be changed from here.
+                      readOnly={!!currentUser?.email}
                       onChange={(e) => setSettingsForm({ ...settingsForm, email: e.target.value })}
                       placeholder="you@domain.com"
-                      className="w-full h-11 px-3.5 rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:bg-white"
+                      className="w-full h-11 px-3.5 rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:bg-white read-only:text-gray-500 read-only:cursor-not-allowed"
                     />
+                    {currentUser?.email && (
+                      <p className="text-[11px] text-gray-400 mt-1">Linked to your Google sign-in.</p>
+                    )}
                   </div>
 
                   <div className="pt-4 border-t border-gray-100">
@@ -1374,6 +1676,22 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                       <label className="flex items-center gap-3 cursor-pointer">
                         <input
                           type="checkbox"
+                          checked={notificationSettings.email}
+                          onChange={(e) =>
+                            setNotificationSettings({
+                              ...notificationSettings,
+                              email: e.target.checked,
+                            })
+                          }
+                          className="w-4 h-4 text-primary rounded accent-primary cursor-pointer"
+                        />
+                        <span className="text-xs text-gray-700 font-medium">
+                          Email order confirmations &amp; invoices
+                        </span>
+                      </label>
+                      <label className="flex items-center gap-3 cursor-pointer">
+                        <input
+                          type="checkbox"
                           checked={notificationSettings.dropAlerts}
                           onChange={(e) =>
                             setNotificationSettings({
@@ -1397,10 +1715,16 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                     >
                       Save Profile Changes
                     </button>
-                    {savedFeedback && (
-                      <span className="text-xs text-green-600 font-bold flex items-center gap-1">
-                        ✓ Profile preferences saved successfully!
+                    {settingsError ? (
+                      <span className="text-xs text-red-600 font-bold" role="alert">
+                        {settingsError}
                       </span>
+                    ) : (
+                      savedFeedback && (
+                        <span className="text-xs text-green-600 font-bold flex items-center gap-1" role="status">
+                          ✓ Profile preferences saved successfully!
+                        </span>
+                      )
                     )}
                   </div>
                 </form>
@@ -1409,6 +1733,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
           </div>
         </div>
       </div>
+    </div>
 
       {/* Live Order Tracking Modal (NimbusPost) */}
       <OrderTrackingModal
@@ -1423,22 +1748,28 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
       {exchangeOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            onClick={() => setExchangeOrder(null)}
+            onClick={closeExchangeModal}
             className="fixed inset-0 bg-black/60 backdrop-blur-xs animate-fade-in"
           />
-          <div className="relative bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full z-10 shadow-2xl border border-gray-100 animate-scale-up space-y-5">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="exchange-title"
+            className="relative bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full z-10 shadow-2xl border border-gray-100 animate-scale-up space-y-5 max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div>
                 <span className="text-[10px] font-bold text-primary uppercase tracking-wider block">
                   36-Hour Doorstep Fit Guarantee (Exchange Only)
                 </span>
-                <h3 className="font-anton text-xl text-gray-900 uppercase">
+                <h3 id="exchange-title" className="font-anton text-xl text-gray-900 uppercase">
                   Size Exchange for #{exchangeOrder.orderNumber}
                 </h3>
               </div>
               <button
-                onClick={() => setExchangeOrder(null)}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg text-lg font-bold"
+                onClick={closeExchangeModal}
+                aria-label="Close"
+                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg text-lg font-bold cursor-pointer"
               >
                 ✕
               </button>
@@ -1447,59 +1778,74 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
             <form onSubmit={handleSubmitExchange} className="space-y-4">
               {/* Select Item to Exchange */}
               <div>
-                <label className="text-[11px] font-bold text-gray-700 block mb-1">
+                <label htmlFor="exchange-item" className="text-[11px] font-bold text-gray-700 block mb-1">
                   Select Footwear Style
                 </label>
                 <select
+                  id="exchange-item"
                   value={exchangeItemIndex}
-                  onChange={(e) => setExchangeItemIndex(Number(e.target.value))}
+                  onChange={(e) => handleSelectExchangeItem(exchangeOrder, Number(e.target.value))}
                   className="w-full h-10 px-3 rounded-xl bg-gray-50 border border-gray-200 text-xs font-semibold text-gray-800 focus:outline-none focus:ring-2 focus:ring-primary"
                 >
-                  {exchangeOrder.items.map((item, idx) => (
-                    <option key={idx} value={idx}>
-                      {item.productName} (Current: {item.size})
-                    </option>
-                  ))}
+                  {exchangeOrder.items.map((item, idx) => {
+                    const alreadyRequested = !!findExchangeRequest(exchangeOrder.orderNumber, item.productName);
+                    return (
+                      <option key={item.id || idx} value={idx} disabled={alreadyRequested}>
+                        {item.productName} (Current: {item.size}){alreadyRequested ? ' — exchange requested' : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
               {/* Select Replacement Size */}
               <div>
-                <label className="text-[11px] font-bold text-gray-700 block mb-1">
+                <h4 id="exchange-size-label" className="text-[11px] font-bold text-gray-700 block mb-1">
                   Requested Replacement Size
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {AVAILABLE_SIZES.map((sz) => (
-                    <button
-                      type="button"
-                      key={sz}
-                      onClick={() => setExchangeSize(sz)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        exchangeSize === sz
-                          ? 'bg-primary text-white shadow-xs'
-                          : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
-                      }`}
-                    >
-                      {sz}
-                    </button>
-                  ))}
+                </h4>
+                <div className="flex flex-wrap gap-2" role="group" aria-labelledby="exchange-size-label">
+                  {AVAILABLE_SIZES.map((sz) => {
+                    const isCurrentSize = sz === exchangeItem?.size;
+                    return (
+                      <button
+                        type="button"
+                        key={sz}
+                        disabled={isCurrentSize}
+                        aria-pressed={exchangeSize === sz}
+                        title={isCurrentSize ? 'This is the size you received' : undefined}
+                        onClick={() => {
+                          setExchangeSize(sz);
+                          setExchangeError(null);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:line-through ${
+                          exchangeSize === sz
+                            ? 'bg-primary text-white shadow-xs'
+                            : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Select Reason */}
               <div>
-                <label className="text-[11px] font-bold text-gray-700 block mb-1">
+                <label htmlFor="exchange-reason" className="text-[11px] font-bold text-gray-700 block mb-1">
                   Reason for Exchange
                 </label>
                 <select
+                  id="exchange-reason"
                   value={exchangeReason}
                   onChange={(e) => setExchangeReason(e.target.value)}
                   className="w-full h-10 px-3 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-primary"
                 >
-                  <option value="Size runs too tight / narrow">Size runs too tight / narrow</option>
-                  <option value="Size runs too loose / long">Size runs too loose / long</option>
-                  <option value="Arch comfort or width preference">Arch comfort or width preference</option>
-                  <option value="Quality check or minor stitch defect">Quality check or minor stitch defect</option>
+                  {EXCHANGE_REASONS.map((reason) => (
+                    <option key={reason} value={reason}>
+                      {reason}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -1513,19 +1859,26 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 </p>
               </div>
 
+              {exchangeError && (
+                <p className="text-xs text-red-600 font-semibold" role="alert">
+                  {exchangeError}
+                </p>
+              )}
+
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setExchangeOrder(null)}
-                  className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl"
+                  onClick={closeExchangeModal}
+                  className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-xs font-bold text-white bg-primary hover:bg-[#5E0018] rounded-xl shadow-xs cursor-pointer"
+                  disabled={isSubmittingExchange}
+                  className="px-5 py-2.5 text-xs font-bold text-white bg-primary hover:bg-[#5E0018] rounded-xl shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                 >
-                  Confirm 36-Hr Size Exchange
+                  {isSubmittingExchange ? 'Submitting…' : 'Confirm 36-Hr Size Exchange'}
                 </button>
               </div>
             </form>
@@ -1537,24 +1890,38 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
           MODAL 3: OFFICIAL GST INVOICE MODAL
          ========================================================================= */}
       {invoiceOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 print:static print:block print:p-0">
+          {/* Navbar/Footer live outside this page, so hide everything except the invoice when printing. */}
+          <style>{`@media print {
+            body { overflow: visible !important; }
+            body * { visibility: hidden !important; }
+            #invoice-print, #invoice-print * { visibility: visible !important; }
+            #invoice-print { position: absolute; inset: 0 auto auto 0; width: 100%; max-height: none !important; overflow: visible !important; }
+          }`}</style>
           <div
-            onClick={() => setInvoiceOrder(null)}
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs animate-fade-in"
+            onClick={closeInvoiceModal}
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs animate-fade-in print:hidden"
           />
-          <div className="relative bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full z-10 shadow-2xl border border-gray-100 animate-scale-up space-y-5 max-h-[90vh] overflow-y-auto">
+          <div
+            id="invoice-print"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="invoice-title"
+            className="relative bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full z-10 shadow-2xl border border-gray-100 animate-scale-up space-y-5 max-h-[90vh] overflow-y-auto print:max-w-none print:rounded-none print:shadow-none print:border-0 print:animate-none"
+          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div>
                 <span className="text-[10px] font-bold text-primary uppercase tracking-wider block">
                   Tax Invoice / Receipt
                 </span>
-                <h3 className="font-anton text-xl text-gray-900 uppercase">
+                <h3 id="invoice-title" className="font-anton text-xl text-gray-900 uppercase">
                   Order #{invoiceOrder.orderNumber}
                 </h3>
               </div>
               <button
-                onClick={() => setInvoiceOrder(null)}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg text-lg font-bold"
+                onClick={closeInvoiceModal}
+                aria-label="Close"
+                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg text-lg font-bold cursor-pointer print:hidden"
               >
                 ✕
               </button>
@@ -1568,7 +1935,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                   <p className="text-gray-500 text-[11px]">GSTIN: 29AAACC1234F1Z5</p>
                 </div>
                 <div className="text-right">
-                  <p className="font-bold text-gray-900">Date: {new Date(invoiceOrder.createdAt).toLocaleDateString('en-IN')}</p>
+                  <p className="font-bold text-gray-900">Date: {formatDate(invoiceOrder.createdAt)}</p>
                   <p className="text-gray-500 text-[11px]">Payment: {invoiceOrder.paymentMethod} ({invoiceOrder.paymentStatus})</p>
                 </div>
               </div>
@@ -1580,7 +1947,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                   {invoiceOrder.shippingAddress.street}, {invoiceOrder.shippingAddress.city},{' '}
                   {invoiceOrder.shippingAddress.state} - {invoiceOrder.shippingAddress.pincode}
                 </p>
-                <p className="text-gray-500 text-[11px]">Phone: +91 {invoiceOrder.customerPhone}</p>
+                <p className="text-gray-500 text-[11px]">Phone: {formatPhone(invoiceOrder.customerPhone)}</p>
               </div>
 
               {/* Items Table */}
@@ -1595,11 +1962,12 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 </thead>
                 <tbody>
                   {invoiceOrder.items.map((it, idx) => (
-                    <tr key={idx} className="border-b border-gray-100">
+                    <tr key={it.id || idx} className="border-b border-gray-100">
                       <td className="py-2 font-medium text-gray-900">{it.productName}</td>
                       <td className="py-2 text-center">{it.size}</td>
                       <td className="py-2 text-center">{it.quantity}</td>
-                      <td className="py-2 text-right font-bold">₹{it.price.toLocaleString('en-IN')}</td>
+                      {/* Line total, so the rows add up to the subtotal for qty > 1. */}
+                      <td className="py-2 text-right font-bold">{formatINR(it.price * it.quantity)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1608,26 +1976,30 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
               <div className="space-y-1.5 pt-2 text-right">
                 <div className="flex justify-between text-gray-600">
                   <span>Subtotal:</span>
-                  <span>₹{invoiceOrder.subtotal.toLocaleString('en-IN')}</span>
+                  <span>{formatINR(invoiceOrder.subtotal)}</span>
                 </div>
                 {invoiceOrder.discount > 0 && (
                   <div className="flex justify-between text-emerald-600 font-semibold">
                     <span>Discount:</span>
-                    <span>-₹{invoiceOrder.discount.toLocaleString('en-IN')}</span>
+                    <span>-{formatINR(invoiceOrder.discount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-gray-600">
                   <span>Pan-India Shipping:</span>
-                  <span className="text-emerald-600 font-bold">FREE</span>
+                  {invoiceOrder.shippingFee > 0 ? (
+                    <span>{formatINR(invoiceOrder.shippingFee)}</span>
+                  ) : (
+                    <span className="text-emerald-600 font-bold">FREE</span>
+                  )}
                 </div>
                 <div className="flex justify-between text-base font-bold text-gray-900 pt-2 border-t border-gray-200">
-                  <span>Total Paid:</span>
-                  <span>₹{invoiceOrder.totalAmount.toLocaleString('en-IN')}</span>
+                  <span>{invoiceTotalLabel}:</span>
+                  <span>{formatINR(invoiceOrder.totalAmount)}</span>
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+            <div className="flex justify-end gap-2 pt-3 border-t border-gray-100 print:hidden">
               <button
                 onClick={() => window.print()}
                 className="px-5 py-2.5 bg-primary hover:bg-[#5E0018] text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer"
@@ -1645,18 +2017,23 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
       {isAddressModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            onClick={() => setIsAddressModalOpen(false)}
+            onClick={closeAddressModal}
             className="fixed inset-0 bg-black/60 backdrop-blur-xs animate-fade-in"
           />
-          <div className="relative bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full z-10 shadow-2xl border border-gray-100 animate-scale-up space-y-4 max-h-[90vh] overflow-y-auto">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="address-modal-title"
+            className="relative bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full z-10 shadow-2xl border border-gray-100 animate-scale-up space-y-4 max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h4 className="font-bold text-gray-900 text-sm">
+              <h4 id="address-modal-title" className="font-bold text-gray-900 text-sm">
                 {editingAddressId ? 'Edit Delivery Address' : 'Add New Delivery Address'}
               </h4>
               <button
                 type="button"
-                onClick={() => setIsAddressModalOpen(false)}
-                className="text-xs text-gray-400 hover:text-gray-600 font-bold"
+                onClick={closeAddressModal}
+                className="text-xs text-gray-400 hover:text-gray-600 font-bold cursor-pointer"
               >
                 ✕ Cancel
               </button>
@@ -1688,8 +2065,10 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-bold text-gray-700 block mb-1">Full Name *</label>
+                  <label htmlFor="addr-name" className="text-[11px] font-bold text-gray-700 block mb-1">Full Name *</label>
                   <input
+                    id="addr-name"
+                    autoComplete="name"
                     type="text"
                     required
                     value={addressForm.fullName}
@@ -1699,10 +2078,12 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold text-gray-700 block mb-1">
+                  <label htmlFor="addr-phone" className="text-[11px] font-bold text-gray-700 block mb-1">
                     Phone Number (10 digits) *
                   </label>
                   <input
+                    id="addr-phone"
+                    inputMode="numeric" autoComplete="tel-national"
                     type="tel"
                     required
                     value={addressForm.phone}
@@ -1714,8 +2095,10 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-gray-700 block mb-1">Email Address</label>
+                <label htmlFor="addr-email" className="text-[11px] font-bold text-gray-700 block mb-1">Email Address</label>
                 <input
+                    id="addr-email"
+                    autoComplete="email"
                   type="email"
                   value={addressForm.email}
                   onChange={(e) => setAddressForm({ ...addressForm, email: e.target.value })}
@@ -1725,10 +2108,12 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-gray-700 block mb-1">
+                <label htmlFor="addr-street" className="text-[11px] font-bold text-gray-700 block mb-1">
                   Street Address / House / Flat No. *
                 </label>
                 <input
+                    id="addr-street"
+                    autoComplete="street-address"
                   type="text"
                   required
                   value={addressForm.street}
@@ -1738,10 +2123,12 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="text-[11px] font-bold text-gray-700 block mb-1">City *</label>
+                  <label htmlFor="addr-city" className="text-[11px] font-bold text-gray-700 block mb-1">City *</label>
                   <input
+                    id="addr-city"
+                    autoComplete="address-level2"
                     type="text"
                     required
                     value={addressForm.city}
@@ -1751,8 +2138,10 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold text-gray-700 block mb-1">State *</label>
+                  <label htmlFor="addr-state" className="text-[11px] font-bold text-gray-700 block mb-1">State *</label>
                   <input
+                    id="addr-state"
+                    autoComplete="address-level1"
                     type="text"
                     required
                     value={addressForm.state}
@@ -1762,8 +2151,10 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold text-gray-700 block mb-1">PIN Code (6 digits) *</label>
+                  <label htmlFor="addr-pincode" className="text-[11px] font-bold text-gray-700 block mb-1">PIN Code (6 digits) *</label>
                   <input
+                    id="addr-pincode"
+                    inputMode="numeric" autoComplete="postal-code"
                     type="text"
                     required
                     value={addressForm.pincode}
@@ -1784,10 +2175,16 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 <span className="text-xs font-semibold text-gray-700">Set as default delivery address</span>
               </label>
 
+              {addressError && (
+                <p className="text-xs text-red-600 font-semibold" role="alert">
+                  {addressError}
+                </p>
+              )}
+
               <div className="pt-3 flex justify-end gap-2 border-t border-gray-100">
                 <button
                   type="button"
-                  onClick={() => setIsAddressModalOpen(false)}
+                  onClick={closeAddressModal}
                   className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl cursor-pointer"
                 >
                   Cancel
@@ -1803,6 +2200,6 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

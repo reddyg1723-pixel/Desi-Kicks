@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
-import type { Order, OrderStatus, OrderItem, ShippingLabelData } from '../types/order';
+import type { Order, OrderStatus, OrderItem } from '../types/order';
 import {
   saveOrderToSupabase,
   updateOrderStatusInSupabase,
@@ -9,157 +9,6 @@ import {
   getCustomerOrdersByPhoneFromSupabase,
   isSupabaseConfigured,
 } from '../lib/supabase';
-
-const INITIAL_ORDERS: Order[] = [
-  {
-    id: 'ord-demo-1',
-    orderNumber: 'CYS-2026-4891',
-    customerName: 'Aarav Sharma',
-    customerEmail: 'aarav.sharma@example.com',
-    customerPhone: '+91 98765 43210',
-    shippingAddress: {
-      street: '42, Shanti Kunj, Civil Lines',
-      city: 'Jaipur',
-      state: 'Rajasthan',
-      pincode: '302001',
-    },
-    items: [
-      {
-        id: 'item-1',
-        productId: 'royal-velvet-embroidered-mojari',
-        productName: 'Royal Velvet Embroidered Mojari',
-        size: 'UK 9',
-        price: 2995,
-        quantity: 1,
-        img: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?q=80&w=800&auto=format&fit=crop',
-      },
-    ],
-    subtotal: 2995,
-    discount: 500,
-    shippingFee: 0,
-    totalAmount: 2495,
-    paymentMethod: 'UPI',
-    paymentStatus: 'PAID',
-    orderStatus: 'PENDING',
-    createdAt: new Date().toISOString(),
-    estimatedDelivery: '3-4 Business Days',
-  },
-  {
-    id: 'ord-demo-2',
-    orderNumber: 'CYS-2026-9502',
-    customerName: 'Vikramaditya Rathore',
-    customerEmail: 'vikram.rathore@example.com',
-    customerPhone: '+91 99887 76655',
-    shippingAddress: {
-      street: '12, Heritage Haveli, Old City',
-      city: 'Udaipur',
-      state: 'Rajasthan',
-      pincode: '313001',
-    },
-    items: [
-      {
-        id: 'item-3',
-        productId: 'artisan-burnished-leather-oxford',
-        productName: 'Artisan Burnished Leather Formal Loafer',
-        size: 'UK 10',
-        price: 3495,
-        quantity: 1,
-        img: 'https://images.unsplash.com/photo-1533867617858-e7b97e060509?q=80&w=800&auto=format&fit=crop',
-      },
-    ],
-    subtotal: 3495,
-    discount: 0,
-    shippingFee: 0,
-    totalAmount: 3495,
-    paymentMethod: 'COD',
-    paymentStatus: 'PENDING',
-    orderStatus: 'PENDING',
-    createdAt: new Date(Date.now() - 1800000).toISOString(),
-    estimatedDelivery: '2-3 Business Days',
-  },
-  {
-    id: 'ord-demo-3',
-    orderNumber: 'CYS-2026-8123',
-    customerName: 'Priya Sundaram',
-    customerEmail: 'priya.s@example.com',
-    customerPhone: '+91 98112 34567',
-    shippingAddress: {
-      street: '15th Cross, Indiranagar',
-      city: 'Bengaluru',
-      state: 'Karnataka',
-      pincode: '560038',
-    },
-    items: [
-      {
-        id: 'item-2',
-        productId: 'cloudknit-daily-slip-on-loafer',
-        productName: "Women's In Bloom Pastel Sneaker",
-        size: 'UK 6',
-        price: 2495,
-        quantity: 1,
-        img: 'https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?q=80&w=800&auto=format&fit=crop',
-      },
-    ],
-    subtotal: 2495,
-    discount: 0,
-    shippingFee: 0,
-    totalAmount: 2495,
-    paymentMethod: 'COD',
-    paymentStatus: 'PENDING',
-    orderStatus: 'SHIPPED',
-    createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-    estimatedDelivery: '2-3 Business Days',
-    shippingLabel: {
-      awbNumber: 'AWB-NP-948201948',
-      courierName: 'BlueDart Air Express',
-      serviceType: 'Surface Direct Air Cargo',
-      routingCode: 'DEL / JPR / SOUTH-02',
-      weightKg: 0.85,
-      dimensionsCm: '32 x 20 x 12 cm',
-      generatedAt: new Date(Date.now() - 3600000 * 20).toISOString(),
-      dispatchHub: {
-        name: 'CraftYourSole Central Artisan Fulfillment Hub',
-        address: 'Plot 14, Leather Artisan Zone, Sitapura',
-        city: 'Jaipur',
-        state: 'Rajasthan',
-        pincode: '302022',
-      },
-    },
-  },
-  {
-    id: 'ord-demo-4',
-    orderNumber: 'CYS-2026-1044',
-    customerName: 'Rohit Verma',
-    customerEmail: 'rohit.v@example.com',
-    customerPhone: '+91 91234 56789',
-    shippingAddress: {
-      street: 'Tower B, Sector 62',
-      city: 'Noida',
-      state: 'Uttar Pradesh',
-      pincode: '201301',
-    },
-    items: [
-      {
-        id: 'item-4',
-        productId: 'pro-runner-cushioned-trainer',
-        productName: 'Pro-Glide Road Running Trainer',
-        size: 'UK 8',
-        price: 3295,
-        quantity: 1,
-        img: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?q=80&w=800&auto=format&fit=crop',
-      },
-    ],
-    subtotal: 3295,
-    discount: 300,
-    shippingFee: 0,
-    totalAmount: 2995,
-    paymentMethod: 'UPI',
-    paymentStatus: 'PAID',
-    orderStatus: 'DELIVERED',
-    createdAt: new Date(Date.now() - 3600000 * 72).toISOString(),
-    estimatedDelivery: 'Delivered',
-  },
-];
 
 interface CreateOrderInput {
   customerName: string;
@@ -191,7 +40,6 @@ interface OrderContextType {
     orderId: string,
     status: OrderStatus,
     metadata?: {
-      shippingLabel?: ShippingLabelData;
       cancellationReason?: string;
     }
   ) => void;
@@ -207,13 +55,13 @@ interface OrderContextType {
     shippedOrdersCount: number;
     deliveredOrdersCount: number;
   };
-  resetOrders: () => void;
   clearAllOrders: () => void;
 }
 
 const OrderContext = createContext<OrderContextType | undefined>(undefined);
 
 const STORAGE_KEY = 'craftyoursole_orders_store';
+const LEGACY_DEMO_ORDER_PREFIX = 'ord-demo-';
 
 export function OrderProvider({ children }: { children: React.ReactNode }) {
   const [orders, setOrders] = useState<Order[]>(() => {
@@ -224,14 +72,15 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+        if (Array.isArray(parsed)) {
+          // Purge the demo seed orders older builds wrote into localStorage.
+          return (parsed as Order[]).filter((o) => !o.id?.startsWith(LEGACY_DEMO_ORDER_PREFIX));
         }
       }
     } catch {
       // Fallback
     }
-    return INITIAL_ORDERS;
+    return [];
   });
 
   // Persist orders to localStorage
@@ -309,7 +158,6 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       orderId: string,
       status: OrderStatus,
       metadata?: {
-        shippingLabel?: ShippingLabelData;
         cancellationReason?: string;
       }
     ) => {
@@ -333,7 +181,6 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
               ...ord,
               orderStatus: status,
               paymentStatus: updatedPayment,
-              shippingLabel: metadata?.shippingLabel || ord.shippingLabel,
               cancellationReason: metadata?.cancellationReason || ord.cancellationReason,
             };
           }
@@ -348,15 +195,6 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     (orderId: string) => orders.find((o) => o.id === orderId),
     [orders]
   );
-
-  const resetOrders = useCallback(() => {
-    setOrders(INITIAL_ORDERS);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_ORDERS));
-    } catch {
-      // ignore
-    }
-  }, []);
 
   const clearAllOrders = useCallback(() => {
     setOrders([]);
@@ -390,10 +228,9 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       syncCustomerOrders,
       loadAllOrders,
       metrics,
-      resetOrders,
       clearAllOrders,
     }),
-    [orders, createOrder, updateOrderStatus, getOrderById, syncCustomerOrders, loadAllOrders, metrics, resetOrders, clearAllOrders]
+    [orders, createOrder, updateOrderStatus, getOrderById, syncCustomerOrders, loadAllOrders, metrics, clearAllOrders]
   );
 
   return <OrderContext.Provider value={value}>{children}</OrderContext.Provider>;
