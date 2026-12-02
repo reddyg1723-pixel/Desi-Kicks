@@ -1,11 +1,81 @@
-steps:
-  # 1. Build the container image
-  - name: 'gcr.io/cloud-builders/docker'
-    args: ['build', '-t', 'gcr.io/$PROJECT_ID/desi-kicks:$COMMIT_SHA', '-t', 'gcr.io/$PROJECT_ID/desi-kicks:latest', '.']
+substitutions:
+  _REGION: 'us-central1'
+  _SERVICE: 'desi-kicks'
+  _AR_REPOSITORY: 'cloud-run-source-deploy'
+  _IMAGE_NAME: 'desi-kicks'
+  # Set these in Cloud Build Trigger substitutions (never commit real values to git)
+  _VITE_FIREBASE_API_KEY: ''
+  _VITE_FIREBASE_AUTH_DOMAIN: ''
+  _VITE_FIREBASE_DATABASE_URL: ''
+  _VITE_FIREBASE_PROJECT_ID: ''
+  _VITE_FIREBASE_STORAGE_BUCKET: ''
+  _VITE_FIREBASE_MESSAGING_SENDER_ID: ''
+  _VITE_FIREBASE_APP_ID: ''
+  _VITE_FIREBASE_MEASUREMENT_ID: ''
+  _VITE_RAZORPAY_KEY_ID: ''
+  _VITE_MAINTENANCE_MODE: 'false'
+  _VITE_SUPABASE_URL: ''
+  _VITE_SUPABASE_ANON_KEY: ''
+  _VITE_SUPABASE_PUBLISHABLE_KEY: ''
+  _VITE_ADMIN_USER: ''
+  _VITE_ADMIN_PASSWORD: ''
+  _VITE_NIMBUSPOST_API_KEY: ''
+  _VITE_NIMBUSPOST_API_SECRET: ''
+  _VITE_NIMBUSPOST_WAREHOUSE_NAME: 'my shop'
 
-  # 2. Push container image to Google Container Registry
+steps:
+  # 1. Build the container image with Vite build-time env vars
   - name: 'gcr.io/cloud-builders/docker'
-    args: ['push', 'gcr.io/$PROJECT_ID/desi-kicks:$COMMIT_SHA']
+    args:
+      - 'build'
+      - '--no-cache'
+      - '--build-arg'
+      - 'VITE_FIREBASE_API_KEY=${_VITE_FIREBASE_API_KEY}'
+      - '--build-arg'
+      - 'VITE_FIREBASE_AUTH_DOMAIN=${_VITE_FIREBASE_AUTH_DOMAIN}'
+      - '--build-arg'
+      - 'VITE_FIREBASE_DATABASE_URL=${_VITE_FIREBASE_DATABASE_URL}'
+      - '--build-arg'
+      - 'VITE_FIREBASE_PROJECT_ID=${_VITE_FIREBASE_PROJECT_ID}'
+      - '--build-arg'
+      - 'VITE_FIREBASE_STORAGE_BUCKET=${_VITE_FIREBASE_STORAGE_BUCKET}'
+      - '--build-arg'
+      - 'VITE_FIREBASE_MESSAGING_SENDER_ID=${_VITE_FIREBASE_MESSAGING_SENDER_ID}'
+      - '--build-arg'
+      - 'VITE_FIREBASE_APP_ID=${_VITE_FIREBASE_APP_ID}'
+      - '--build-arg'
+      - 'VITE_FIREBASE_MEASUREMENT_ID=${_VITE_FIREBASE_MEASUREMENT_ID}'
+      - '--build-arg'
+      - 'VITE_RAZORPAY_KEY_ID=${_VITE_RAZORPAY_KEY_ID}'
+      - '--build-arg'
+      - 'VITE_MAINTENANCE_MODE=${_VITE_MAINTENANCE_MODE}'
+      - '--build-arg'
+      - 'VITE_SUPABASE_URL=${_VITE_SUPABASE_URL}'
+      - '--build-arg'
+      - 'VITE_SUPABASE_ANON_KEY=${_VITE_SUPABASE_ANON_KEY}'
+      - '--build-arg'
+      - 'VITE_SUPABASE_PUBLISHABLE_KEY=${_VITE_SUPABASE_PUBLISHABLE_KEY}'
+      - '--build-arg'
+      - 'VITE_ADMIN_USER=${_VITE_ADMIN_USER}'
+      - '--build-arg'
+      - 'VITE_ADMIN_PASSWORD=${_VITE_ADMIN_PASSWORD}'
+      - '--build-arg'
+      - 'VITE_NIMBUSPOST_API_KEY=${_VITE_NIMBUSPOST_API_KEY}'
+      - '--build-arg'
+      - 'VITE_NIMBUSPOST_API_SECRET=${_VITE_NIMBUSPOST_API_SECRET}'
+      - '--build-arg'
+      - 'VITE_NIMBUSPOST_WAREHOUSE_NAME=${_VITE_NIMBUSPOST_WAREHOUSE_NAME}'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/${_IMAGE_NAME}:$COMMIT_SHA'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/${_IMAGE_NAME}:latest'
+      - '.'
+
+  # 2. Push container image to Artifact Registry
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/${_IMAGE_NAME}:$COMMIT_SHA'
 
   # 3. Deploy container to Cloud Run
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
@@ -13,13 +83,13 @@ steps:
     args:
       - 'run'
       - 'deploy'
-      - 'desi-kicks'
+      - '${_SERVICE}'
       - '--image'
-      - 'gcr.io/$PROJECT_ID/desi-kicks:$COMMIT_SHA'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/${_IMAGE_NAME}:$COMMIT_SHA'
       - '--region'
-      - 'us-central1'
+      - '${_REGION}'
       - '--allow-unauthenticated'
 
 images:
-  - 'gcr.io/$PROJECT_ID/desi-kicks:$COMMIT_SHA'
-  - 'gcr.io/$PROJECT_ID/desi-kicks:latest'
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/${_IMAGE_NAME}:$COMMIT_SHA'
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/${_IMAGE_NAME}:latest'
