@@ -12,7 +12,7 @@ server {
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://www.gstatic.com https://www.googletagmanager.com https://js.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob:; connect-src 'self' blob: data: https:; frame-src https://www.google.com https://accounts.google.com https://api.razorpay.com;" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://www.gstatic.com https://www.googletagmanager.com https://sdk.cashfree.com https://js.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob:; connect-src 'self' blob: data: https:; frame-src https://www.google.com https://accounts.google.com https://sdk.cashfree.com https://api.cashfree.com https://sandbox.cashfree.com https://payments.cashfree.com https://payments-test.cashfree.com https://api.razorpay.com;" always;
 
     # Gzip Compression
     gzip on;
@@ -53,6 +53,25 @@ server {
         proxy_pass https://api-v2.nimbuspost.com/v2/;
         proxy_ssl_server_name on;
         proxy_set_header Host api-v2.nimbuspost.com;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Reverse proxy for Cashfree Payment Gateway API (Production & Sandbox)
+    location /api/cashfree/ {
+        proxy_pass https://api.cashfree.com/pg/;
+        proxy_ssl_server_name on;
+        proxy_set_header Host api.cashfree.com;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /api/cashfree-sandbox/ {
+        proxy_pass https://sandbox.cashfree.com/pg/;
+        proxy_ssl_server_name on;
+        proxy_set_header Host sandbox.cashfree.com;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;

@@ -20,6 +20,18 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api\/nimbuspost/, ''),
         secure: false,
       },
+      '/api/cashfree-sandbox': {
+        target: 'https://sandbox.cashfree.com/pg',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/cashfree-sandbox/, ''),
+        secure: false,
+      },
+      '/api/cashfree': {
+        target: 'https://api.cashfree.com/pg',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/cashfree/, ''),
+        secure: false,
+      },
     },
   },
   build: {

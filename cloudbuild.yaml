@@ -26,6 +26,9 @@ substitutions:
   _VITE_NIMBUSPOST_API_KEY: ''
   _VITE_NIMBUSPOST_API_SECRET: ''
   _VITE_NIMBUSPOST_WAREHOUSE_NAME: 'my shop'
+  _VITE_CASHFREE_APP_ID: ''
+  _VITE_CASHFREE_SECRET_KEY: ''
+  _VITE_CASHFREE_ENV: 'production'
 
 steps:
   # 1. Build the container image with Vite build-time env vars
@@ -69,6 +72,12 @@ steps:
       - 'VITE_NIMBUSPOST_API_SECRET=${_VITE_NIMBUSPOST_API_SECRET}'
       - '--build-arg'
       - 'VITE_NIMBUSPOST_WAREHOUSE_NAME=${_VITE_NIMBUSPOST_WAREHOUSE_NAME}'
+      - '--build-arg'
+      - 'VITE_CASHFREE_APP_ID=${_VITE_CASHFREE_APP_ID}'
+      - '--build-arg'
+      - 'VITE_CASHFREE_SECRET_KEY=${_VITE_CASHFREE_SECRET_KEY}'
+      - '--build-arg'
+      - 'VITE_CASHFREE_ENV=${_VITE_CASHFREE_ENV}'
       - '-t'
       - '${_AR_HOSTNAME}/${_AR_PROJECT_ID}/${_AR_REPOSITORY}/${_SERVICE_NAME}:$COMMIT_SHA'
       - '-t'

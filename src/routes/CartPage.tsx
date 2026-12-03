@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart, type CartItem } from '../context/CartContext';
 import { useOrders } from '../context/OrderContext';
@@ -14,8 +14,13 @@ import {
   isSupabaseConfigured,
 } from '../lib/supabase';
 import { createNimbusPostOrder } from '../services/nimbuspost';
+import {
+  initiateCashfreeCheckout,
+  isCashfreeConfigured,
+  verifyCashfreeOrder,
+} from '../services/cashfree';
 import type { Product } from '../types/product';
-import type { Order } from '../types/order';
+import type { Order, PaymentMethod } from '../types/order';
 
 interface CartPageProps {
   onContinueShopping?: () => void;
@@ -35,6 +40,16 @@ interface ShippingAddressForm {
 type Step = 'bag' | 'details';
 
 const SAVED_ADDRESS_KEY = 'craftyoursole_saved_address';
+const PENDING_CF_ORDER_KEY = 'craftyoursole_pending_cf_order';
+
+interface PendingCashfreeSnapshot {
+  orderNumber: string;
+  addressForm: ShippingAddressForm;
+  items: CartItem[];
+  subtotal: number;
+  discount: number;
+  totalAmount: number;
+}
 
 const INDIAN_STATES = [
   'Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar',
@@ -448,8 +463,10 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
   const [stockError, setStockError] = useState('');
   const [orderError, setOrderError] = useState('');
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  const [paymentOption, setPaymentOption] = useState<'online' | 'cod'>('online');
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const cashfreeReady = isCashfreeConfigured();
 
   const updateField = (name: keyof ShippingAddressForm, raw: string) => {
     const value = name === 'phone' || name === 'pincode' ? raw.replace(/\D/g, '') : raw;
@@ -493,6 +510,161 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
     return !first;
   };
 
+  const finalizeOrder = useCallback(
+    async ({
+      orderNumber,
+      addr,
+      items,
+      orderSubtotal,
+      orderDiscount,
+      orderTotal,
+      paymentMethod,
+    }: {
+      orderNumber: string;
+      addr: ShippingAddressForm;
+      items: CartItem[];
+      orderSubtotal: number;
+      orderDiscount: number;
+      orderTotal: number;
+      paymentMethod: PaymentMethod;
+    }) => {
+      const customer = {
+        name: addr.fullName.trim(),
+        email: addr.email.trim(),
+        phone: addr.phone,
+        street: addr.street.trim(),
+        city: addr.city.trim(),
+        state: addr.state,
+        pincode: addr.pincode,
+        country: 'India',
+      };
+
+      const stockItems = items.map((item) => ({
+        productId: item.productId || item.id,
+        size: item.size,
+        quantity: item.quantity,
+      }));
+
+      const courier = await createNimbusPostOrder({
+        orderNumber,
+        items: items.map((i) => ({
+          name: i.name,
+          sku: i.id,
+          units: i.quantity,
+          selling_price: i.price,
+        })),
+        customer,
+        paymentMethod,
+        totalAmount: orderTotal,
+      }).catch(() => null);
+
+      // Only trust courier details from a real (non-simulated) booking.
+      const realCourier = courier && courier.success && !courier.isMock ? courier : null;
+
+      deductVariantStock(stockItems);
+      const order = createOrder({
+        orderNumber,
+        customerName: customer.name,
+        customerEmail: customer.email,
+        customerPhone: `+91 ${customer.phone}`,
+        shippingAddress: {
+          street: customer.street,
+          city: customer.city,
+          state: customer.state,
+          pincode: customer.pincode,
+        },
+        items: items.map((item) => ({
+          id: item.id,
+          productId: item.productId || item.id,
+          productName: item.name,
+          size: item.size,
+          price: item.price,
+          quantity: item.quantity,
+          img: item.img,
+        })),
+        subtotal: orderSubtotal,
+        discount: orderDiscount,
+        shippingFee: 0,
+        totalAmount: orderTotal,
+        paymentMethod,
+        awbCode: realCourier?.awbCode,
+        courierName: realCourier?.courierName,
+        trackingUrl: realCourier?.trackingUrl,
+      });
+
+      try {
+        localStorage.setItem(SAVED_ADDRESS_KEY, JSON.stringify(addr));
+        sessionStorage.removeItem(PENDING_CF_ORDER_KEY);
+      } catch {
+        // ignore
+      }
+
+      setTrackingUrl(
+        realCourier?.trackingUrl ||
+          (realCourier?.awbCode ? `https://app.nimbuspost.com/track/${realCourier.awbCode}` : null)
+      );
+      setPlacedOrder(order);
+      clearCart();
+      window.scrollTo({ top: 0 });
+    },
+    [clearCart, createOrder, deductVariantStock]
+  );
+
+  // Handle Cashfree 3DS / bank redirect return (?cf_order_id=...)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const cfOrderId = params.get('cf_order_id');
+    if (!cfOrderId) return;
+
+    window.history.replaceState({}, '', '/cart');
+
+    let snapshot: PendingCashfreeSnapshot;
+    try {
+      const rawSnapshot = sessionStorage.getItem(PENDING_CF_ORDER_KEY);
+      if (!rawSnapshot) return;
+      snapshot = JSON.parse(rawSnapshot) as PendingCashfreeSnapshot;
+    } catch {
+      return;
+    }
+
+    if (snapshot.orderNumber !== cfOrderId) return;
+
+    let cancelled = false;
+    Promise.resolve()
+      .then(async () => {
+        if (cancelled) return;
+        setStep('details');
+        setIsPlacingOrder(true);
+        const verification = await verifyCashfreeOrder(cfOrderId);
+        if (cancelled) return;
+        if (verification.isPaid) {
+          await finalizeOrder({
+            orderNumber: snapshot.orderNumber,
+            addr: snapshot.addressForm,
+            items: snapshot.items,
+            orderSubtotal: snapshot.subtotal,
+            orderDiscount: snapshot.discount,
+            orderTotal: snapshot.totalAmount,
+            paymentMethod: verification.paymentMethod,
+          });
+        } else {
+          setOrderError(verification.message || 'Payment could not be confirmed. Please try again.');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setOrderError('Could not verify your Cashfree payment. Please try again.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsPlacingOrder(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [finalizeOrder]);
+
   const handlePlaceOrder = async () => {
     if (isPlacingOrder) return;
     setStockError('');
@@ -513,77 +685,60 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
     setIsPlacingOrder(true);
     try {
       const orderNumber = `CYS-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
-      const customer = {
-        name: addressForm.fullName.trim(),
-        email: addressForm.email.trim(),
-        phone: addressForm.phone,
-        street: addressForm.street.trim(),
-        city: addressForm.city.trim(),
-        state: addressForm.state,
-        pincode: addressForm.pincode,
-        country: 'India',
-      };
 
-      const courier = await createNimbusPostOrder({
-        orderNumber,
-        items: cartItems.map((i) => ({
-          name: i.name,
-          sku: i.id,
-          units: i.quantity,
-          selling_price: i.price,
-        })),
-        customer,
-        paymentMethod: 'COD',
-        totalAmount: finalTotal,
-      }).catch(() => null);
+      if (paymentOption === 'online') {
+        const snapshot: PendingCashfreeSnapshot = {
+          orderNumber,
+          addressForm,
+          items: cartItems,
+          subtotal,
+          discount: couponDiscount,
+          totalAmount: finalTotal,
+        };
+        try {
+          sessionStorage.setItem(PENDING_CF_ORDER_KEY, JSON.stringify(snapshot));
+        } catch {
+          // ignore
+        }
 
-      // Only trust courier details from a real (non-simulated) booking.
-      const realCourier = courier && courier.success && !courier.isMock ? courier : null;
+        const cfResult = await initiateCashfreeCheckout({
+          orderNumber,
+          amount: finalTotal,
+          customer: {
+            name: addressForm.fullName.trim(),
+            email: addressForm.email.trim(),
+            phone: addressForm.phone,
+          },
+        });
 
-      deductVariantStock(stockItems);
-      const order = createOrder({
-        orderNumber,
-        customerName: customer.name,
-        customerEmail: customer.email,
-        customerPhone: `+91 ${customer.phone}`,
-        shippingAddress: {
-          street: customer.street,
-          city: customer.city,
-          state: customer.state,
-          pincode: customer.pincode,
-        },
-        items: cartItems.map((item) => ({
-          id: item.id,
-          productId: item.productId || item.id,
-          productName: item.name,
-          size: item.size,
-          price: item.price,
-          quantity: item.quantity,
-          img: item.img,
-        })),
-        subtotal,
-        discount: couponDiscount,
-        shippingFee: 0,
-        totalAmount: finalTotal,
-        paymentMethod: 'COD',
-        awbCode: realCourier?.awbCode,
-        courierName: realCourier?.courierName,
-        trackingUrl: realCourier?.trackingUrl,
-      });
+        if (!cfResult.paid) {
+          setOrderError(
+            cfResult.message || 'Online payment was not completed. Please try again or select Cash on Delivery.'
+          );
+          return;
+        }
 
-      try {
-        localStorage.setItem(SAVED_ADDRESS_KEY, JSON.stringify(addressForm));
-      } catch {
-        // ignore
+        await finalizeOrder({
+          orderNumber,
+          addr: addressForm,
+          items: cartItems,
+          orderSubtotal: subtotal,
+          orderDiscount: couponDiscount,
+          orderTotal: finalTotal,
+          paymentMethod: cfResult.paymentMethod || 'UPI',
+        });
+        return;
       }
 
-      setTrackingUrl(
-        realCourier?.trackingUrl ||
-          (realCourier?.awbCode ? `https://app.nimbuspost.com/track/${realCourier.awbCode}` : null)
-      );
-      setPlacedOrder(order);
-      clearCart();
-      window.scrollTo({ top: 0 });
+      await finalizeOrder({
+        orderNumber,
+        addr: addressForm,
+        items: cartItems,
+        orderSubtotal: subtotal,
+        orderDiscount: couponDiscount,
+        orderTotal: finalTotal,
+        paymentMethod: 'COD',
+      });
     } catch {
       setOrderError('Something went wrong while placing your order. Please try again.');
     } finally {
@@ -648,7 +803,9 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
               <div className="flex justify-between gap-4">
                 <dt className="text-gray-500">Payment</dt>
                 <dd className="text-right text-gray-900">
-                  Cash on delivery — pay {formatINR(placedOrder.totalAmount)} when it arrives
+                  {placedOrder.paymentMethod === 'COD'
+                    ? `Cash on delivery — pay ${formatINR(placedOrder.totalAmount)} when it arrives`
+                    : `Paid online via ${placedOrder.paymentMethod} (Cashfree Verified)`}
                 </dd>
               </div>
               {placedOrder.awbCode && (
@@ -856,7 +1013,13 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
             className="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white transition-colors hover:bg-[#5E0018] disabled:opacity-70"
           >
             {isPlacingOrder && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />}
-            {isPlacingOrder ? 'Placing order…' : `Place order · ${formatINR(finalTotal)}`}
+            {isPlacingOrder
+              ? paymentOption === 'online'
+                ? 'Opening Cashfree…'
+                : 'Placing order…'
+              : paymentOption === 'online'
+              ? `Pay securely · ${formatINR(finalTotal)}`
+              : `Place order · ${formatINR(finalTotal)}`}
           </button>
         )}
       </div>
@@ -872,7 +1035,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
         </li>
         <li className="flex items-center gap-2">
           <Icon name="card" className="h-4 w-4 text-gray-500" />
-          Cash on delivery available
+          UPI, cards, net banking &amp; cash on delivery
         </li>
       </ul>
     </div>
@@ -1017,16 +1180,71 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
 
                   <fieldset>
                     <legend className="mb-4 text-base font-semibold text-gray-900">Payment</legend>
-                    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border-2 border-gray-900 p-4">
-                      <input type="radio" name="payment" checked readOnly className="mt-0.5 h-4 w-4 accent-gray-900" />
-                      <span>
-                        <span className="block text-sm font-semibold text-gray-900">Cash on delivery</span>
-                        <span className="mt-0.5 block text-xs text-gray-600">
-                          Pay {formatINR(finalTotal)} in cash or by UPI to the delivery partner when your order arrives.
+                    <div className="space-y-3">
+                      <label
+                        className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4 transition-colors ${
+                          paymentOption === 'online'
+                            ? 'border-gray-900 bg-neutral-50/60'
+                            : 'border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="payment"
+                          checked={paymentOption === 'online'}
+                          onChange={() => {
+                            setPaymentOption('online');
+                            setOrderError('');
+                          }}
+                          className="mt-0.5 h-4 w-4 accent-gray-900"
+                        />
+                        <div className="flex-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-sm font-semibold text-gray-900">
+                              Pay Online (UPI, Cards, NetBanking)
+                            </span>
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                              Cashfree Secure
+                            </span>
+                          </div>
+                          <span className="mt-1 block text-xs text-gray-600">
+                            Pay {formatINR(finalTotal)} instantly via GPay, PhonePe, Paytm, Visa, Mastercard, RuPay, or NetBanking.
+                          </span>
+                          {!cashfreeReady && (
+                            <span className="mt-1.5 block text-[11px] text-amber-700">
+                              Add <code className="font-mono">VITE_CASHFREE_APP_ID</code> &amp;{' '}
+                              <code className="font-mono">VITE_CASHFREE_SECRET_KEY</code> in{' '}
+                              <code className="font-mono">.env</code> to enable live gateway checkout.
+                            </span>
+                          )}
+                        </div>
+                      </label>
+
+                      <label
+                        className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4 transition-colors ${
+                          paymentOption === 'cod'
+                            ? 'border-gray-900 bg-neutral-50/60'
+                            : 'border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="payment"
+                          checked={paymentOption === 'cod'}
+                          onChange={() => {
+                            setPaymentOption('cod');
+                            setOrderError('');
+                          }}
+                          className="mt-0.5 h-4 w-4 accent-gray-900"
+                        />
+                        <span>
+                          <span className="block text-sm font-semibold text-gray-900">Cash on delivery</span>
+                          <span className="mt-0.5 block text-xs text-gray-600">
+                            Pay {formatINR(finalTotal)} in cash or by UPI to the delivery partner when your order arrives.
+                          </span>
                         </span>
-                      </span>
-                    </label>
-                    <p className="mt-3 text-xs text-gray-500">Online payment (UPI, cards, net banking) is coming soon.</p>
+                      </label>
+                    </div>
                   </fieldset>
 
                   {(stockError || orderError) && (
@@ -1069,7 +1287,13 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
               className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white disabled:opacity-70"
             >
               {isPlacingOrder && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />}
-              {isPlacingOrder ? 'Placing order…' : 'Place order'}
+              {isPlacingOrder
+                ? paymentOption === 'online'
+                  ? 'Opening Cashfree…'
+                  : 'Placing order…'
+                : paymentOption === 'online'
+                ? 'Pay securely'
+                : 'Place order'}
             </button>
           )}
         </div>
