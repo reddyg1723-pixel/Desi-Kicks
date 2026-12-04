@@ -49,6 +49,80 @@ export const supabase = isSupabaseConfigured
   : null;
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const AR_MODELS_LOCAL_KEY = 'craftyoursole_product_ar_models';
+const AR_MODELS_SETTING_KEY = 'product_ar_models';
+
+export function readLocalArModelMap(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(AR_MODELS_LOCAL_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeLocalArModelEntry(keys: string[], glbUrl?: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const map = readLocalArModelMap();
+    for (const k of keys) {
+      if (!k) continue;
+      if (glbUrl && glbUrl.trim()) {
+        map[k] = glbUrl.trim();
+      } else {
+        delete map[k];
+      }
+    }
+    localStorage.setItem(AR_MODELS_LOCAL_KEY, JSON.stringify(map));
+  } catch {
+    // ignore localStorage quota errors
+  }
+}
+
+async function getRemoteArModelMapFromSupabase(): Promise<Record<string, string>> {
+  if (!supabase) return {};
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', AR_MODELS_SETTING_KEY)
+      .maybeSingle();
+    if (error || !data?.value || typeof data.value !== 'object') return {};
+    return data.value as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+async function saveArModelMapToSupabase(keys: string[], glbUrl?: string): Promise<void> {
+  writeLocalArModelEntry(keys, glbUrl);
+  if (!supabase) return;
+  try {
+    const existing = await getRemoteArModelMapFromSupabase();
+    const next: Record<string, string> = { ...existing };
+    for (const k of keys) {
+      if (!k) continue;
+      if (glbUrl && glbUrl.trim()) {
+        next[k] = glbUrl.trim();
+      } else {
+        delete next[k];
+      }
+    }
+    await supabase.from('site_settings').upsert(
+      {
+        key: AR_MODELS_SETTING_KEY,
+        value: next,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+  } catch {
+    // non-fatal fallback
+  }
+}
 
 /**
  * Resolves a product's UUID from either a direct UUID, a slug, or a name.
@@ -74,11 +148,14 @@ async function resolveProductId(idOrSlug: string): Promise<string | null> {
 export async function getProductsFromSupabase(): Promise<Product[]> {
   if (!supabase) return [];
   try {
-    const { data, error } = await supabase
-      .from('products')
-      .select('*, product_variants(size, stock)')
-      .eq('is_active', true)
-      .order('created_at', { ascending: false });
+    const [{ data, error }, remoteArMap] = await Promise.all([
+      supabase
+        .from('products')
+        .select('*, product_variants(size, stock)')
+        .eq('is_active', true)
+        .order('created_at', { ascending: false }),
+      getRemoteArModelMapFromSupabase(),
+    ]);
 
     if (error) {
       console.warn('[Supabase] Products query error:', error.message);
@@ -87,16 +164,26 @@ export async function getProductsFromSupabase(): Promise<Product[]> {
 
     if (!data) return [];
 
+    const localArMap = readLocalArModelMap();
+
     return data.map((item: Record<string, unknown>) => {
       const rawVariants = Array.isArray(item.product_variants) ? item.product_variants : [];
       const variants = rawVariants.map((v: Record<string, unknown>) => ({
         size: String(v.size || ''),
         stock: Number(v.stock || 0),
       }));
+      const idStr = String(item.id);
+      const slugStr = String(item.slug);
+      const mappedArGlb =
+        (item.ar_model_glb ? String(item.ar_model_glb) : undefined) ||
+        remoteArMap[idStr] ||
+        remoteArMap[slugStr] ||
+        localArMap[idStr] ||
+        localArMap[slugStr];
 
       return {
-        id: String(item.id),
-        slug: String(item.slug),
+        id: idStr,
+        slug: slugStr,
         name: String(item.name),
         category: String(item.category),
         subcategory: item.subcategory ? String(item.subcategory) : undefined,
@@ -117,6 +204,7 @@ export async function getProductsFromSupabase(): Promise<Product[]> {
         artisanRegion: item.artisan_region ? String(item.artisan_region) : 'Agra & Kolhapur, India',
         sizes: variants.length > 0 ? variants.map((v) => v.size) : ['UK 7', 'UK 8', 'UK 9', 'UK 10'],
         variants,
+        arModelGlb: mappedArGlb,
         isActive: Boolean(item.is_active),
         totalSold: Number(item.total_sold || 0),
         createdAt: String(item.created_at || new Date().toISOString()),
@@ -144,35 +232,49 @@ export async function createProductInSupabase(
       .replace(/^-+|-+$/g, '');
     const slug = customSlug || `${rawSlug}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    const { data: newProd, error } = await supabase
+    const baseInsertRow = {
+      slug,
+      name: input.name,
+      category: input.category,
+      subcategory: input.subcategory || null,
+      gender: input.gender || 'Unisex',
+      tag: input.tag || null,
+      price: input.price,
+      original_price: input.originalPrice || input.price,
+      rating: 5.0,
+      reviews_count: 0,
+      img: input.img,
+      additional_images: input.additionalImages || [],
+      description: input.description,
+      story: input.story || '',
+      upper_material: input.upperMaterial || 'Full-Grain Vegan Leather',
+      sole_material: input.soleMaterial || 'TPR Anti-Skid Rubber',
+      insole_type: input.insoleType || 'Orthopedic Memory Foam',
+      ideal_for: input.idealFor || 'Festive & Daily Wear',
+      artisan_region: input.artisanRegion || 'Agra & Kolhapur, India',
+      is_active: input.isActive ?? true,
+      total_sold: 0,
+    };
+
+    const insertRow = input.arModelGlb
+      ? { ...baseInsertRow, ar_model_glb: input.arModelGlb }
+      : baseInsertRow;
+
+    let { data: newProd, error } = await supabase
       .from('products')
-      .insert([
-        {
-          slug,
-          name: input.name,
-          category: input.category,
-          subcategory: input.subcategory || null,
-          gender: input.gender || 'Unisex',
-          tag: input.tag || null,
-          price: input.price,
-          original_price: input.originalPrice || input.price,
-          rating: 5.0,
-          reviews_count: 0,
-          img: input.img,
-          additional_images: input.additionalImages || [],
-          description: input.description,
-          story: input.story || '',
-          upper_material: input.upperMaterial || 'Full-Grain Vegan Leather',
-          sole_material: input.soleMaterial || 'TPR Anti-Skid Rubber',
-          insole_type: input.insoleType || 'Orthopedic Memory Foam',
-          ideal_for: input.idealFor || 'Festive & Daily Wear',
-          artisan_region: input.artisanRegion || 'Agra & Kolhapur, India',
-          is_active: input.isActive ?? true,
-          total_sold: 0,
-        },
-      ])
+      .insert([insertRow])
       .select()
       .single();
+
+    if (error && input.arModelGlb && error.message.includes('ar_model_glb')) {
+      const retry = await supabase
+        .from('products')
+        .insert([baseInsertRow])
+        .select()
+        .single();
+      newProd = retry.data;
+      error = retry.error;
+    }
 
     if (error || !newProd) {
       console.warn('[Supabase] Create product error:', error?.message);
@@ -206,6 +308,10 @@ export async function createProductInSupabase(
       stock: Number(v.stock),
     }));
 
+    if (input.arModelGlb) {
+      await saveArModelMapToSupabase([String(newProd.id), String(newProd.slug)], input.arModelGlb);
+    }
+
     return {
       id: String(newProd.id),
       slug: String(newProd.slug),
@@ -229,6 +335,7 @@ export async function createProductInSupabase(
       artisanRegion: newProd.artisan_region ? String(newProd.artisan_region) : undefined,
       sizes: finalVariants.map((v) => v.size),
       variants: finalVariants,
+      arModelGlb: newProd.ar_model_glb ? String(newProd.ar_model_glb) : input.arModelGlb,
       isActive: Boolean(newProd.is_active),
       totalSold: Number(newProd.total_sold || 0),
       createdAt: String(newProd.created_at || new Date().toISOString()),
@@ -274,14 +381,29 @@ export async function updateProductInSupabase(
     if (updates.insoleType !== undefined) dbUpdates.insole_type = updates.insoleType;
     if (updates.idealFor !== undefined) dbUpdates.ideal_for = updates.idealFor;
     if (updates.artisanRegion !== undefined) dbUpdates.artisan_region = updates.artisanRegion;
+    if ('arModelGlb' in updates) dbUpdates.ar_model_glb = updates.arModelGlb || null;
     if (updates.isActive !== undefined) dbUpdates.is_active = updates.isActive;
     if (updates.totalSold !== undefined) dbUpdates.total_sold = updates.totalSold;
 
     if (Object.keys(dbUpdates).length > 0) {
-      const { error } = await supabase
+      let { error } = await supabase
         .from('products')
         .update(dbUpdates)
         .eq('id', targetId);
+
+      if (error && 'ar_model_glb' in dbUpdates && error.message.includes('ar_model_glb')) {
+        const { ar_model_glb: _omit, ...fallbackUpdates } = dbUpdates;
+        void _omit;
+        if (Object.keys(fallbackUpdates).length > 0) {
+          const retry = await supabase
+            .from('products')
+            .update(fallbackUpdates)
+            .eq('id', targetId);
+          error = retry.error;
+        } else {
+          error = null;
+        }
+      }
 
       if (error) {
         console.warn('[Supabase] Update product error:', error.message);
@@ -304,6 +426,13 @@ export async function updateProductInSupabase(
       if (variantError) {
         console.warn('[Supabase] Upsert variants error:', variantError.message);
       }
+    }
+
+    if ('arModelGlb' in updates) {
+      await saveArModelMapToSupabase(
+        [id, targetId, ...(updates.slug ? [updates.slug] : [])],
+        updates.arModelGlb
+      );
     }
 
     return true;
@@ -605,6 +734,46 @@ export async function uploadImageToSupabase(
     return data?.publicUrl || null;
   } catch (err) {
     console.warn('[Supabase Storage] uploadImage exception:', err);
+    return null;
+  }
+}
+
+/**
+ * Upload a 3D .glb model file to Supabase Storage bucket ('product-images').
+ * Returns the public CDN URL on success, or null on error.
+ */
+export async function uploadGlbModelToSupabase(
+  file: File,
+  folder: 'models' | 'products' = 'models'
+): Promise<string | null> {
+  if (!supabase) return null;
+  try {
+    const cleanName = file.name
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[^a-zA-Z0-9_-]/g, '-')
+      .substring(0, 30);
+    const filePath = `${folder}/${cleanName}-${Date.now()}.glb`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('product-images')
+      .upload(filePath, file, {
+        cacheControl: '31536000',
+        contentType: 'model/gltf-binary',
+        upsert: false,
+      });
+
+    if (uploadError) {
+      console.warn('[Supabase Storage] 3D model upload error:', uploadError.message);
+      return null;
+    }
+
+    const { data } = supabase.storage
+      .from('product-images')
+      .getPublicUrl(filePath);
+
+    return data?.publicUrl || null;
+  } catch (err) {
+    console.warn('[Supabase Storage] uploadGlbModel exception:', err);
     return null;
   }
 }

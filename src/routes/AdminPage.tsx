@@ -438,6 +438,7 @@ export function AdminPage() {
     additionalImg2: '',
     additionalImg3: '',
     additionalImg4: '',
+    arModelGlb: '',
   });
 
   const [addSelectedSizes, setAddSelectedSizes] = useState<string[]>([
@@ -543,6 +544,7 @@ export function AdminPage() {
       additionalImg2: '',
       additionalImg3: '',
       additionalImg4: '',
+      arModelGlb: '',
     });
   };
 
@@ -569,6 +571,7 @@ export function AdminPage() {
     additionalImg2: '',
     additionalImg3: '',
     additionalImg4: '',
+    arModelGlb: '',
   });
   const [editSelectedSizes, setEditSelectedSizes] = useState<string[]>([]);
   const [editSizeStocks, setEditSizeStocks] = useState<Record<string, number>>({});
@@ -609,6 +612,7 @@ export function AdminPage() {
       additionalImg2: addImages[1] || '',
       additionalImg3: addImages[2] || '',
       additionalImg4: addImages[3] || '',
+      arModelGlb: prod.arModelGlb || '',
     });
     setIsEditModalOpen(true);
   };
@@ -657,6 +661,7 @@ export function AdminPage() {
       artisanRegion: editFormData.artisanRegion.trim(),
       img: editFormData.img.trim(),
       additionalImages,
+      arModelGlb: editFormData.arModelGlb ? editFormData.arModelGlb.trim() : undefined,
       sizes: finalSizes,
       variants,
     });

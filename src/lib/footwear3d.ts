@@ -549,31 +549,161 @@ function mirrorShoeAcrossAxis(source: THREE.Object3D, widthAxis: 'x' | 'z'): THR
   return mirrorGroup;
 }
 
+function quantileSorted(sorted: number[], q: number): number {
+  if (sorted.length === 0) return 0;
+  const idx = Math.max(0, Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * q)));
+  return sorted[idx];
+}
+
+/**
+ * Detect Heel->Toe direction (toeSign) and medial/big-toe side (medialSign) from
+ * sole/footbed vertex geometry so both Left-foot and Right-foot uploaded GLBs place
+ * Left on the left and Right on the right with big toes facing inward.
+ */
+function detectCustomFootOrientation(
+  object: THREE.Object3D,
+  widthAxis: 'x' | 'z'
+): { toeSign: 1 | -1; medialSign: 1 | -1 } {
+  object.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(object);
+  const size = box.getSize(new THREE.Vector3());
+  const yCut = box.min.y + size.y * 0.48;
+
+  const allPts: { l: number; w: number }[] = [];
+  const solePts: { l: number; w: number }[] = [];
+  const v = new THREE.Vector3();
+
+  object.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const pos = child.geometry?.attributes?.position;
+    if (!pos) return;
+    const step = Math.max(1, Math.floor(pos.count / 6000));
+    for (let i = 0; i < pos.count; i += step) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(child.matrixWorld);
+      const l = widthAxis === 'z' ? v.x : v.z;
+      const w = widthAxis === 'z' ? v.z : v.x;
+      allPts.push({ l, w });
+      if (v.y <= yCut) {
+        solePts.push({ l, w });
+      }
+    }
+  });
+
+  const pts = solePts.length >= 40 ? solePts : allPts;
+  if (pts.length < 20) {
+    return { toeSign: 1, medialSign: 1 };
+  }
+
+  const lVals = pts.map((p) => p.l).sort((a, b) => a - b);
+  const minL = quantileSorted(lVals, 0.01);
+  const maxL = quantileSorted(lVals, 0.99);
+  const spanL = maxL - minL || 1;
+
+  // Forefoot/ball width (64%-84%) is wider than heel/waist (16%-36%)
+  const negBandW: number[] = [];
+  const posBandW: number[] = [];
+  for (const p of pts) {
+    const t = (p.l - minL) / spanL;
+    if (t >= 0.16 && t <= 0.36) negBandW.push(p.w);
+    if (t >= 0.64 && t <= 0.84) posBandW.push(p.w);
+  }
+  negBandW.sort((a, b) => a - b);
+  posBandW.sort((a, b) => a - b);
+  const negSpan =
+    negBandW.length >= 8
+      ? quantileSorted(negBandW, 0.95) - quantileSorted(negBandW, 0.05)
+      : 0;
+  const posSpan =
+    posBandW.length >= 8
+      ? quantileSorted(posBandW, 0.95) - quantileSorted(posBandW, 0.05)
+      : 0;
+  const toeSign: 1 | -1 = posSpan >= negSpan ? 1 : -1;
+
+  const ballW: number[] = [];
+  const toePts: { u: number; w: number }[] = [];
+  for (const p of pts) {
+    const u = toeSign > 0 ? (p.l - minL) / spanL : (maxL - p.l) / spanL;
+    if (u >= 0.58 && u <= 0.80) ballW.push(p.w);
+    if (u >= 0.82 && u <= 1.02) toePts.push({ u, w: p.w });
+  }
+  ballW.sort((a, b) => a - b);
+  if (ballW.length < 6 || toePts.length < 6) {
+    return { toeSign, medialSign: 1 };
+  }
+
+  const ballMin = quantileSorted(ballW, 0.05);
+  const ballMax = quantileSorted(ballW, 0.95);
+  const ballCenterW = (ballMin + ballMax) / 2;
+  const ballHalfW = (ballMax - ballMin) / 2 || 1;
+
+  const tipW: number[] = [];
+  const negReachU: number[] = [];
+  const posReachU: number[] = [];
+  for (const p of toePts) {
+    if (p.u >= 0.92) tipW.push(p.w);
+    if (p.w >= ballCenterW) posReachU.push(p.u);
+    else negReachU.push(p.u);
+  }
+  const tipMeanW =
+    tipW.length > 0 ? tipW.reduce((sum, x) => sum + x, 0) / tipW.length : ballCenterW;
+  const toeTipBias = (tipMeanW - ballCenterW) / ballHalfW;
+
+  negReachU.sort((a, b) => a - b);
+  posReachU.sort((a, b) => a - b);
+  const uPos = quantileSorted(posReachU, 0.97);
+  const uNeg = quantileSorted(negReachU, 0.97);
+  const reachBias = (uPos - uNeg) * 4;
+
+  const medialSign: 1 | -1 = toeTipBias + reachBias >= 0 ? 1 : -1;
+  return { toeSign, medialSign };
+}
+
 function composeStanceScene(
   singleShoeSource: THREE.Object3D,
-  stance: ShoeStance
+  stance: ShoeStance,
+  detectLaterality = false
 ): THREE.Group {
-  const normalizedRight = normalizeToGroundCenter(singleShoeSource.clone(true));
-  const widthAxis = detectHorizontalWidthAxis(normalizedRight);
-  const box = new THREE.Box3().setFromObject(normalizedRight);
+  const normalizedSource = normalizeToGroundCenter(singleShoeSource.clone(true));
+  const widthAxis = detectHorizontalWidthAxis(normalizedSource);
+  const box = new THREE.Box3().setFromObject(normalizedSource);
   const size = box.getSize(new THREE.Vector3());
   const shoeWidth = widthAxis === 'z' ? size.z : size.x;
 
+  let toeSign: 1 | -1 = 1;
+  let sourceIsRightShoe = true;
+
+  if (detectLaterality) {
+    const detected = detectCustomFootOrientation(normalizedSource, widthAxis);
+    toeSign = detected.toeSign;
+    if (widthAxis === 'x') {
+      // Final Pair orients toes toward -Z:
+      // - When toeSign > 0, pairGroup rotates 180deg around Y, so local medial +X maps to world -X (rightShoe).
+      // - When toeSign < 0, no Y rotation, so local medial -X is already world -X (rightShoe).
+      sourceIsRightShoe = toeSign > 0 ? detected.medialSign > 0 : detected.medialSign < 0;
+    } else {
+      // Width along Z: rightShoe sits at +Z with medial facing -Z (medialSign < 0 when toeSign > 0)
+      sourceIsRightShoe = toeSign > 0 ? detected.medialSign < 0 : detected.medialSign > 0;
+    }
+  }
+
+  const mirroredPartner = mirrorShoeAcrossAxis(normalizedSource, widthAxis);
+  const rightTemplate = sourceIsRightShoe ? normalizedSource : mirroredPartner;
+  const leftTemplate = sourceIsRightShoe ? mirroredPartner : normalizedSource;
+
   if (stance === 'right') {
-    return normalizedRight;
+    return normalizeToGroundCenter(rightTemplate.clone(true));
   }
 
   if (stance === 'left') {
-    const leftShoe = mirrorShoeAcrossAxis(normalizedRight, widthAxis);
-    return normalizeToGroundCenter(leftShoe);
+    return normalizeToGroundCenter(leftTemplate.clone(true));
   }
 
   // Symmetrical Pair Stance (Both Shoes)
   const pairGroup = new THREE.Group();
   const halfSpacing = shoeWidth * 0.66;
 
-  const rightShoe = normalizedRight.clone(true);
-  const leftShoe = mirrorShoeAcrossAxis(normalizedRight, widthAxis);
+  const rightShoe = rightTemplate.clone(true);
+  const leftShoe = leftTemplate.clone(true);
 
   if (widthAxis === 'z') {
     // Shoe length along X, side-by-side along Z
@@ -581,12 +711,21 @@ function composeStanceScene(
     leftShoe.position.z = -halfSpacing;
     rightShoe.rotation.y = -0.05;
     leftShoe.rotation.y = 0.05;
+  } else if (toeSign > 0) {
+    // Shoe length along +Z, side-by-side along X: place right shoe at -halfSpacing and
+    // left shoe at +halfSpacing so medial/big-toe sides face the center, then rotate
+    // 180deg around Y so toes face away with left shoe on left and right shoe on right
+    rightShoe.position.x = -halfSpacing;
+    leftShoe.position.x = halfSpacing;
+    rightShoe.rotation.y = -0.05;
+    leftShoe.rotation.y = 0.05;
+    pairGroup.rotation.y = Math.PI;
   } else {
-    // Shoe length along Z, side-by-side along X
-    rightShoe.position.x = halfSpacing;
+    // Shoe length already along -Z: left shoe directly at -halfSpacing, right shoe at +halfSpacing
     leftShoe.position.x = -halfSpacing;
-    rightShoe.rotation.y = 0.05;
-    leftShoe.rotation.y = -0.05;
+    rightShoe.position.x = halfSpacing;
+    leftShoe.rotation.y = 0.05;
+    rightShoe.rotation.y = -0.05;
   }
 
   pairGroup.add(leftShoe);
@@ -691,7 +830,7 @@ export async function getFootwearStanceGlbUrl(params: {
         return externalSourceUrl;
       }
 
-      const composed = composeStanceScene(scene, stance);
+      const composed = composeStanceScene(scene, stance, Boolean(trimmedCustom));
       const blobUrl = await exportGroupToGlbUrl(composed);
       stanceBlobCache.set(cacheKey, blobUrl);
       return blobUrl;

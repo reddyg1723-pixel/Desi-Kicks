@@ -9,6 +9,7 @@ import {
   toggleProductStatusInSupabase,
   deductVariantStockInSupabase,
   isSupabaseConfigured,
+  writeLocalArModelEntry,
 } from '../lib/supabase';
 
 const INITIAL_PRODUCTS: Product[] = [];
@@ -105,12 +106,20 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
     setProducts((prev) => [newProduct, ...prev]);
 
     // Persist to Supabase and reconcile the server-assigned UUID
+    if (input.arModelGlb) {
+      writeLocalArModelEntry([tempId, newProduct.slug], input.arModelGlb);
+    }
+
     if (isSupabaseConfigured) {
       createProductInSupabase(input, newProduct.slug)
         .then((remoteProduct) => {
           if (remoteProduct) {
             setProducts((prev) =>
-              prev.map((p) => (p.id === tempId ? remoteProduct : p))
+              prev.map((p) =>
+                p.id === tempId
+                  ? { ...remoteProduct, arModelGlb: remoteProduct.arModelGlb ?? p.arModelGlb }
+                  : p
+              )
             );
           }
         })
@@ -124,9 +133,13 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
 
   const updateProduct = useCallback((id: string, updates: Partial<Product>) => {
     // Optimistically update local state & localStorage
-    setProducts((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
-    );
+    setProducts((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if ('arModelGlb' in updates) {
+        writeLocalArModelEntry([id, ...(target?.slug ? [target.slug] : [])], updates.arModelGlb);
+      }
+      return prev.map((item) => (item.id === id ? { ...item, ...updates } : item));
+    });
 
     // Persist to Supabase
     if (isSupabaseConfigured) {

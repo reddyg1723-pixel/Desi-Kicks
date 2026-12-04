@@ -1,6 +1,7 @@
 import React from 'react';
 import { SizeInventoryManager } from './SizeInventoryManager';
 import { ImageUploadField } from './ImageUploadField';
+import { Model3DUploadField } from './Model3DUploadField';
 import { inputCls, GENDER_SIZE_PRESETS } from './adminTypes';
 import { getAllCategories, getSubcategoriesForCategory } from '../../constants/taxonomy';
 import type { ProductGender } from '../../types/product';
@@ -190,6 +191,12 @@ export function AddProductModal({
                   />
                 ))}
               </div>
+
+              <Model3DUploadField
+                label="3D Model (.glb) for Interactive Demonstration"
+                value={formData.arModelGlb || ''}
+                onChange={(url) => setFormData({ ...formData, arModelGlb: url })}
+              />
             </div>
           </div>
 
@@ -397,6 +404,12 @@ export function EditProductModal({
                   />
                 ))}
               </div>
+
+              <Model3DUploadField
+                label="3D Model (.glb) for Interactive Demonstration"
+                value={formData.arModelGlb || ''}
+                onChange={(url) => setFormData({ ...formData, arModelGlb: url })}
+              />
             </div>
           </div>
 
