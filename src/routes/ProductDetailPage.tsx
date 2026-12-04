@@ -7,6 +7,8 @@ import { ProductCard } from '../components/ProductCard';
 import { useProductCatalog } from '../context/ProductContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
+import { useDelivery } from '../context/DeliveryContext';
+import { formatDeliveryHeadline } from '../types/delivery';
 import { SAMPLE_PRODUCT_REVIEWS } from '../constants/productReviews';
 import { SizeGuidePanel } from '../components/SizeGuidePanel';
 import { inferSizeGuideCategory } from '../constants/sizeGuide';
@@ -27,6 +29,7 @@ function ProductDetailContent({ product }: { product: Product }) {
   const navigate = useNavigate();
   const { activeProducts } = useProductCatalog();
   const { addToCart } = useCart();
+  const { deliverySettings } = useDelivery();
 
   // Scroll to top when this product mounts
   useEffect(() => {
@@ -145,9 +148,17 @@ function ProductDetailContent({ product }: { product: Product }) {
     const date = new Date();
     date.setDate(date.getDate() + days);
     const dateStr = date.toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric' });
+    const deliveryPrefix =
+      deliverySettings.standardFee > 0
+        ? `Delivery ₹${deliverySettings.standardFee.toLocaleString('en-IN')}${
+            deliverySettings.freeDeliveryThreshold > 0
+              ? ` (Free above ₹${deliverySettings.freeDeliveryThreshold.toLocaleString('en-IN')})`
+              : ''
+          } by ${dateStr}`
+        : `FREE Delivery by ${dateStr}`;
     setPincodeStatus({
       valid: true,
-      message: `FREE Delivery by ${dateStr} • Cash on Delivery & 36-Hr Doorstep Size Exchange`,
+      message: `${deliveryPrefix} • Cash on Delivery & 36-Hr Doorstep Size Exchange`,
     });
   };
 
@@ -412,7 +423,9 @@ function ProductDetailContent({ product }: { product: Product }) {
                 </>
               )}
             </div>
-            <p className="mt-1 text-xs text-gray-500">Inclusive of all taxes · Free express delivery</p>
+            <p className="mt-1 text-xs text-gray-500">
+              Inclusive of all taxes · {formatDeliveryHeadline(deliverySettings)}
+            </p>
 
             {/* Size */}
             <div className="mt-8">
@@ -549,7 +562,7 @@ function ProductDetailContent({ product }: { product: Product }) {
             <ul className="mt-6 space-y-3 text-[13px] text-gray-700">
               <li className="flex items-center gap-3">
                 <Icon name="truck" className="h-4 w-4 shrink-0 text-gray-500" />
-                Free express delivery across India
+                {formatDeliveryHeadline(deliverySettings)}
               </li>
               <li className="flex items-center gap-3">
                 <Icon name="refresh" className="h-4 w-4 shrink-0 text-gray-500" />

@@ -4,6 +4,8 @@ import { useProductModal } from '../context/ProductModalContext';
 import type { ProductDetails } from '../context/ProductModalContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
+import { useDelivery } from '../context/DeliveryContext';
+import { formatDeliveryHeadline } from '../types/delivery';
 import { Icon } from './ui/Icon';
 import { getEnrichedProductDetails } from '../constants/productCatalog';
 import { formatCmRange, getSizeRowsForProduct, sizeLabelsMatch } from '../constants/sizeGuide';
@@ -16,6 +18,7 @@ function ProductDetailModalInner({
   onClose: () => void;
 }) {
   const { addToCart } = useCart();
+  const { deliverySettings } = useDelivery();
   const navigate = useNavigate();
 
   const product = useMemo(() => getEnrichedProductDetails(productDetails), [productDetails]);
@@ -195,7 +198,9 @@ function ProductDetailModalInner({
                 </>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-gray-500">Inclusive of all taxes · Free delivery across India</p>
+            <p className="mt-0.5 text-xs text-gray-500">
+              Inclusive of all taxes · {formatDeliveryHeadline(deliverySettings)}
+            </p>
 
             {/* Size */}
             <div className="mt-7">
@@ -266,7 +271,7 @@ function ProductDetailModalInner({
             <ul className="mt-7 space-y-2.5 text-[13px] text-gray-700">
               <li className="flex items-center gap-3">
                 <Icon name="truck" className="h-4 w-4 shrink-0 text-gray-500" />
-                Free express delivery, pan-India
+                {formatDeliveryHeadline(deliverySettings)}
               </li>
               <li className="flex items-center gap-3">
                 <Icon name="refresh" className="h-4 w-4 shrink-0 text-gray-500" />

@@ -2,6 +2,9 @@ import { useState, useMemo } from 'react';
 import { Icon } from '../../components/ui/Icon';
 import type { Order, OrderStatus, OrderItem } from '../../types/order';
 import { DeclineOrderModal } from './DeclineOrderModal';
+import { DeliverySection } from './DeliverySection';
+import { useDelivery } from '../../context/DeliveryContext';
+import { formatDeliveryHeadline } from '../../types/delivery';
 import { logAdminActivity } from '../../lib/securityService';
 
 interface OrdersSectionProps {
@@ -13,6 +16,7 @@ interface OrdersSectionProps {
       cancellationReason?: string;
     }
   ) => void;
+  onUpdateDelivery?: (orderId: string, shippingFee: number, estimatedDelivery?: string) => void;
   onClearAll: () => void;
   showToast: (msg: string) => void;
 }
@@ -20,12 +24,18 @@ interface OrdersSectionProps {
 export function OrdersSection({
   orders,
   onUpdateStatus,
+  onUpdateDelivery,
   onClearAll,
   showToast,
 }: OrdersSectionProps) {
+  const { deliverySettings } = useDelivery();
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<string>('All');
   const [decliningOrder, setDecliningOrder] = useState<Order | null>(null);
+  const [showStoreDeliveryEditor, setShowStoreDeliveryEditor] = useState(false);
+  const [editingDeliveryOrderId, setEditingDeliveryOrderId] = useState<string | null>(null);
+  const [feeDraft, setFeeDraft] = useState('');
+  const [etaDraft, setEtaDraft] = useState('');
 
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
@@ -75,8 +85,64 @@ export function OrdersSection({
 
   const pendingCount = orders.filter((o) => o.orderStatus === 'PENDING').length;
 
+  const openOrderDeliveryEdit = (ord: Order) => {
+    setEditingDeliveryOrderId(ord.id);
+    setFeeDraft(String(ord.shippingFee ?? 0));
+    setEtaDraft(ord.estimatedDelivery || deliverySettings.estimatedDelivery);
+  };
+
+  const handleSaveOrderDelivery = (ord: Order) => {
+    if (!onUpdateDelivery) return;
+    const parsed = Number(feeDraft);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      showToast('Enter a valid delivery charge (0 or greater).');
+      return;
+    }
+    const cleanFee = Math.round(parsed);
+    const cleanEta = etaDraft.trim() || ord.estimatedDelivery || deliverySettings.estimatedDelivery;
+    onUpdateDelivery(ord.id, cleanFee, cleanEta);
+    logAdminActivity({
+      actorEmail: 'admin@craftyoursole.in',
+      actionType: 'ORDER_ACTION',
+      entityType: 'order',
+      entityId: ord.orderNumber,
+      actionSummary: `Updated delivery charge on Order #${ord.orderNumber} to ₹${cleanFee} (ETA: ${cleanEta})`,
+      details: { previousFee: ord.shippingFee, newFee: cleanFee, estimatedDelivery: cleanEta },
+    });
+    setEditingDeliveryOrderId(null);
+    showToast(`Delivery charge updated to ₹${cleanFee} for #${ord.orderNumber}.`);
+  };
+
   return (
     <div className="space-y-5 max-w-5xl font-sans pb-16">
+      {/* Storefront Delivery Charges Quick Bar */}
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-xs p-4 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Icon name="truck" className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+                Active Checkout Delivery Charge
+              </p>
+              <p className="text-xs text-gray-600 mt-0.5">
+                {formatDeliveryHeadline(deliverySettings)} · ETA: {deliverySettings.estimatedDelivery}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowStoreDeliveryEditor((v) => !v)}
+            className="px-3.5 py-2 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-xs font-bold text-gray-800 transition cursor-pointer w-fit"
+          >
+            {showStoreDeliveryEditor ? 'Hide Delivery Editor' : 'Edit Store Delivery Charges'}
+          </button>
+        </div>
+
+        {showStoreDeliveryEditor && <DeliverySection showToast={showToast} compact />}
+      </div>
+
       {/* Workflow Banner for Incoming Orders */}
       {pendingCount > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-4">
@@ -250,7 +316,71 @@ export function OrdersSection({
                 <div className="sm:text-right">
                   <p className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold">Total Amount</p>
                   <p className="text-lg font-black text-gray-900">₹{ord.totalAmount.toLocaleString('en-IN')}</p>
+                  <div className="mt-1 flex items-center sm:justify-end gap-2 text-[11px] text-gray-500">
+                    <span>
+                      Subtotal ₹{ord.subtotal.toLocaleString('en-IN')} · Delivery{' '}
+                      <strong className="text-gray-800">
+                        {ord.shippingFee > 0 ? `₹${ord.shippingFee.toLocaleString('en-IN')}` : 'Free'}
+                      </strong>
+                    </span>
+                    {onUpdateDelivery && editingDeliveryOrderId !== ord.id && (
+                      <button
+                        type="button"
+                        onClick={() => openOrderDeliveryEdit(ord)}
+                        className="text-primary font-bold hover:underline cursor-pointer"
+                      >
+                        Edit Fee
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {editingDeliveryOrderId === ord.id && (
+                  <div className="w-full sm:w-64 rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor={`order-fee-${ord.id}`} className="font-semibold text-gray-700">
+                        Delivery Fee (₹)
+                      </label>
+                      <input
+                        id={`order-fee-${ord.id}`}
+                        type="number"
+                        min={0}
+                        step={1}
+                        value={feeDraft}
+                        onChange={(e) => setFeeDraft(e.target.value)}
+                        className="w-24 rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-right font-bold text-gray-900 focus:border-primary focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor={`order-eta-${ord.id}`} className="font-semibold text-gray-700">
+                        ETA
+                      </label>
+                      <input
+                        id={`order-eta-${ord.id}`}
+                        type="text"
+                        value={etaDraft}
+                        onChange={(e) => setEtaDraft(e.target.value)}
+                        className="w-36 rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-gray-900 focus:border-primary focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setEditingDeliveryOrderId(null)}
+                        className="px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-gray-600 font-semibold hover:bg-gray-100 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveOrderDelivery(ord)}
+                        className="px-2.5 py-1 rounded-lg bg-primary text-white font-bold hover:bg-[#5E0018] cursor-pointer"
+                      >
+                        Save Fee
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* APPROVAL & FULFILLMENT BUTTONS */}
                 <div className="flex flex-wrap gap-2">

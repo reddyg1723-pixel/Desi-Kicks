@@ -5,6 +5,8 @@ import { useOrders } from '../context/OrderContext';
 import { useProductCatalog } from '../context/ProductContext';
 import { useAuth } from '../context/AuthContext';
 import { useWishlist } from '../context/WishlistContext';
+import { useDelivery } from '../context/DeliveryContext';
+import { calculateDeliveryCharge, formatDeliveryHeadline } from '../types/delivery';
 import { isInStock, sortProducts } from '../lib/collectionFilters';
 import { Icon } from '../components/ui/Icon';
 import { SeoHead } from '../components/SeoHead';
@@ -48,6 +50,7 @@ interface PendingCashfreeSnapshot {
   items: CartItem[];
   subtotal: number;
   discount: number;
+  shippingFee: number;
   totalAmount: number;
 }
 
@@ -373,6 +376,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
   const handleViewOrders = onViewOrders || (() => navigate('/profile'));
 
   const { currentUser, signInWithGoogle } = useAuth();
+  const { deliverySettings } = useDelivery();
   const { products, checkStockAvailability, deductVariantStock } = useProductCatalog();
   const { createOrder } = useOrders();
   const {
@@ -444,8 +448,11 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
     }
   };
 
+  const [paymentOption, setPaymentOption] = useState<'online' | 'cod'>('online');
   const couponDiscount = appliedCoupon?.discount ?? 0;
-  const finalTotal = Math.max(0, subtotal - couponDiscount);
+  const deliveryBreakdown = calculateDeliveryCharge(deliverySettings, subtotal, paymentOption);
+  const shippingFee = deliveryBreakdown.totalFee;
+  const finalTotal = Math.max(0, subtotal - couponDiscount + shippingFee);
   const totalSaved = totalSavings + couponDiscount;
 
   // ---- Address ----
@@ -465,7 +472,6 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
   const [stockError, setStockError] = useState('');
   const [orderError, setOrderError] = useState('');
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
-  const [paymentOption, setPaymentOption] = useState<'online' | 'cod'>('online');
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const cashfreeReady = isCashfreeConfigured();
@@ -519,6 +525,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       items,
       orderSubtotal,
       orderDiscount,
+      orderShippingFee,
       orderTotal,
       paymentMethod,
     }: {
@@ -527,6 +534,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       items: CartItem[];
       orderSubtotal: number;
       orderDiscount: number;
+      orderShippingFee: number;
       orderTotal: number;
       paymentMethod: PaymentMethod;
     }) => {
@@ -586,9 +594,10 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
         })),
         subtotal: orderSubtotal,
         discount: orderDiscount,
-        shippingFee: 0,
+        shippingFee: orderShippingFee,
         totalAmount: orderTotal,
         paymentMethod,
+        estimatedDelivery: deliverySettings.estimatedDelivery,
         awbCode: realCourier?.awbCode,
         courierName: realCourier?.courierName,
         trackingUrl: realCourier?.trackingUrl,
@@ -609,7 +618,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       clearCart();
       window.scrollTo({ top: 0 });
     },
-    [clearCart, createOrder, deductVariantStock]
+    [clearCart, createOrder, deductVariantStock, deliverySettings.estimatedDelivery]
   );
 
   // Handle Cashfree 3DS / bank redirect return (?cf_order_id=...)
@@ -646,6 +655,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
             items: snapshot.items,
             orderSubtotal: snapshot.subtotal,
             orderDiscount: snapshot.discount,
+            orderShippingFee: snapshot.shippingFee ?? 0,
             orderTotal: snapshot.totalAmount,
             paymentMethod: verification.paymentMethod,
           });
@@ -695,6 +705,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
           items: cartItems,
           subtotal,
           discount: couponDiscount,
+          shippingFee,
           totalAmount: finalTotal,
         };
         try {
@@ -726,6 +737,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
           items: cartItems,
           orderSubtotal: subtotal,
           orderDiscount: couponDiscount,
+          orderShippingFee: shippingFee,
           orderTotal: finalTotal,
           paymentMethod: cfResult.paymentMethod || 'UPI',
         });
@@ -738,6 +750,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
         items: cartItems,
         orderSubtotal: subtotal,
         orderDiscount: couponDiscount,
+        orderShippingFee: shippingFee,
         orderTotal: finalTotal,
         paymentMethod: 'COD',
       });
@@ -800,6 +813,12 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                 <dd className="text-right text-gray-900">
                   {placedOrder.shippingAddress.street}, {placedOrder.shippingAddress.city},{' '}
                   {placedOrder.shippingAddress.state} {placedOrder.shippingAddress.pincode}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-gray-500">Delivery</dt>
+                <dd className="text-right text-gray-900">
+                  {placedOrder.shippingFee > 0 ? formatINR(placedOrder.shippingFee) : 'Free'}
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
@@ -982,9 +1001,21 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
           </div>
         )}
         <div className="flex justify-between">
-          <dt className="text-gray-600">Delivery</dt>
-          <dd className="font-medium text-emerald-700">Free</dd>
+          <dt className="text-gray-600">
+            Delivery
+            {deliveryBreakdown.codSurcharge > 0 && (
+              <span className="ml-1 text-[11px] text-gray-400">(incl. COD fee)</span>
+            )}
+          </dt>
+          <dd className={`font-medium ${shippingFee === 0 ? 'text-emerald-700' : 'text-gray-900'}`}>
+            {shippingFee === 0 ? 'Free' : formatINR(shippingFee)}
+          </dd>
         </div>
+        {deliveryBreakdown.amountForFreeDelivery > 0 && (
+          <p className="text-[11px] text-primary font-medium">
+            Add {formatINR(deliveryBreakdown.amountForFreeDelivery)} more for free delivery
+          </p>
+        )}
         <div className="flex items-baseline justify-between border-t border-gray-200 pt-3">
           <dt className="font-semibold text-gray-900">Total</dt>
           <dd className="text-xl font-bold text-gray-900">{formatINR(finalTotal)}</dd>
@@ -1029,7 +1060,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       <ul className="mt-5 space-y-2 text-xs text-gray-600">
         <li className="flex items-center gap-2">
           <Icon name="truck" className="h-4 w-4 text-gray-500" />
-          Free delivery across India
+          {formatDeliveryHeadline(deliverySettings)}
         </li>
         <li className="flex items-center gap-2">
           <Icon name="refresh" className="h-4 w-4 text-gray-500" />

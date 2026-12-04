@@ -5,6 +5,7 @@ export type AdminSection =
   | 'dashboard'
   | 'catalog'
   | 'orders'
+  | 'delivery'
   | 'returns'
   | 'coupons'
   | 'banners'

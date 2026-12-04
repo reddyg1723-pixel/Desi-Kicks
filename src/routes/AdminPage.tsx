@@ -47,6 +47,7 @@ import { AdminHeader } from './admin/AdminHeader';
 import { DashboardSection } from './admin/DashboardSection';
 import { CatalogSection } from './admin/CatalogSection';
 import { OrdersSection } from './admin/OrdersSection';
+import { DeliverySection } from './admin/DeliverySection';
 import { BannersSection } from './admin/BannersSection';
 import { CouponsSection } from './admin/CouponsSection';
 import { ReturnsSection } from './admin/ReturnsSection';
@@ -86,7 +87,7 @@ export function AdminPage() {
     toggleProductStatus,
     resetToDefaultCatalog,
   } = useProductCatalog();
-  const { orders, updateOrderStatus, metrics, clearAllOrders, loadAllOrders } = useOrders();
+  const { orders, updateOrderStatus, updateOrderDelivery, metrics, clearAllOrders, loadAllOrders } = useOrders();
   const {
     slides: heroSlides,
     activeSlides: activeHeroSlides,
@@ -357,6 +358,7 @@ export function AdminPage() {
     const path = location.pathname.toLowerCase();
     if (path.includes('/admin/products') || path.includes('/admin/catalog')) return 'catalog';
     if (path.includes('/admin/orders')) return 'orders';
+    if (path.includes('/admin/delivery')) return 'delivery';
     if (path.includes('/admin/returns')) return 'returns';
     if (path.includes('/admin/coupons')) return 'coupons';
     if (path.includes('/admin/banners')) return 'banners';
@@ -768,6 +770,7 @@ export function AdminPage() {
     { id: 'dashboard', label: 'Dashboard', icon: 'briefcase', path: '/admin/dashboard', allowed: can('dashboard.view') },
     { id: 'catalog', label: 'Products', icon: 'running', path: '/admin/products', count: products.length, allowed: can('catalog.manage') },
     { id: 'orders', label: 'Orders', icon: 'shopping_bag', path: '/admin/orders', count: orders.length, allowed: canViewOrders },
+    { id: 'delivery', label: 'Delivery Charges', icon: 'truck', path: '/admin/delivery', allowed: can('orders.manage') || can('footer.manage') || access.isSuper },
     { id: 'returns', label: 'Size Exchanges (36h)', icon: 'package', path: '/admin/returns', allowed: can('returns.manage') },
     { id: 'coupons', label: 'Coupons', icon: 'tag', path: '/admin/coupons', allowed: can('coupons.manage') },
     { id: 'banners', label: 'Hero Banners', icon: 'lifestyle', path: '/admin/banners', count: heroSlides.length, allowed: can('banners.manage') },
@@ -903,6 +906,13 @@ export function AdminPage() {
                     }
                     return updateOrderStatus(...args);
                   }}
+                  onUpdateDelivery={(...args) => {
+                    if (!can('orders.manage')) {
+                      denied('editing order delivery charges');
+                      return;
+                    }
+                    return updateOrderDelivery(...args);
+                  }}
                   onClearAll={() => {
                     if (!access.isSuper) {
                       denied('clearing all orders');
@@ -912,6 +922,14 @@ export function AdminPage() {
                   }}
                   showToast={showToast}
                 />
+              )}
+            />
+            <Route
+              path="delivery"
+              element={guard(
+                can('orders.manage') || can('footer.manage') || access.isSuper,
+                'Delivery Charges',
+                <DeliverySection showToast={showToast} />
               )}
             />
             <Route

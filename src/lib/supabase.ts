@@ -3,6 +3,7 @@ import type { Order, OrderItem } from '../types/order';
 import type { Product, NewProductInput, ProductGender } from '../types/product';
 import type { HeroSlide } from '../context/HeroContext';
 import type { FooterContent } from '../types/footer';
+import { sanitizeDeliverySettings, type DeliverySettings } from '../types/delivery';
 
 export interface AdminCoupon {
   id: string;
@@ -481,6 +482,41 @@ export async function updateOrderStatusInSupabase(
     return true;
   } catch (err) {
     console.warn('[Supabase] updateOrderStatus exception:', err);
+    return false;
+  }
+}
+
+/**
+ * Update an order's shipping fee, recalculated total amount, and optional ETA in Supabase
+ */
+export async function updateOrderDeliveryInSupabase(
+  orderIdOrNumber: string,
+  shippingFee: number,
+  totalAmount: number,
+  estimatedDelivery?: string
+): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const updates: Record<string, unknown> = {
+      shipping_fee: shippingFee,
+      total_amount: totalAmount,
+    };
+    if (estimatedDelivery !== undefined) {
+      updates.estimated_delivery = estimatedDelivery;
+    }
+
+    const { error } = await supabase
+      .from('orders')
+      .update(updates)
+      .or(`order_number.eq.${orderIdOrNumber},id.eq.${orderIdOrNumber}`);
+
+    if (error) {
+      console.warn('[Supabase] Update order delivery error:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[Supabase] updateOrderDelivery exception:', err);
     return false;
   }
 }
@@ -1094,6 +1130,56 @@ export async function saveFooterContentToSupabase(content: FooterContent): Promi
     return true;
   } catch (err) {
     console.warn('[Supabase] saveFooterContent exception:', err);
+    return false;
+  }
+}
+
+/**
+ * Fetch delivery charge settings from Supabase 'site_settings' table
+ */
+export async function getDeliverySettingsFromSupabase(): Promise<DeliverySettings | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', 'delivery_settings')
+      .maybeSingle();
+
+    if (error) {
+      console.warn('[Supabase] Get delivery_settings warning:', error.message);
+      return null;
+    }
+    if (!data?.value) return null;
+    return sanitizeDeliverySettings(data.value as Partial<DeliverySettings>);
+  } catch (err) {
+    console.warn('[Supabase] getDeliverySettings exception:', err);
+    return null;
+  }
+}
+
+/**
+ * Save delivery charge settings into Supabase 'site_settings' table
+ */
+export async function saveDeliverySettingsToSupabase(settings: DeliverySettings): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.from('site_settings').upsert(
+      {
+        key: 'delivery_settings',
+        value: sanitizeDeliverySettings(settings),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+
+    if (error) {
+      console.warn('[Supabase] Save delivery_settings error:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[Supabase] saveDeliverySettings exception:', err);
     return false;
   }
 }

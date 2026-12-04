@@ -36,7 +36,9 @@ export function AdminHeader({
               ? 'Product Catalog'
               : activeSection === 'orders'
                 ? 'Orders & Shipping'
-                : activeSection === 'returns'
+                : activeSection === 'delivery'
+                  ? 'Delivery Charges'
+                  : activeSection === 'returns'
                   ? 'Size Exchanges (36h Window)'
                   : activeSection === 'coupons'
                     ? 'Coupons & Promotions'
@@ -56,6 +58,7 @@ export function AdminHeader({
           {activeSection === 'dashboard' && 'Sales overview and key metrics'}
           {activeSection === 'catalog' && `${productsCount} products · manage your storefront`}
           {activeSection === 'orders' && `${ordersCount} orders total`}
+          {activeSection === 'delivery' && 'Edit storefront shipping fees, free-delivery thresholds & COD surcharges'}
           {activeSection === 'returns' && 'Customer 36-hour size exchange requests (Exchange-only policy)'}
           {activeSection === 'coupons' && 'Manage promotional discount codes & minimum order rules'}
           {activeSection === 'banners' && `${heroSlidesCount} banners (${activeHeroSlidesCount} live on homepage)`}

@@ -4,6 +4,7 @@ import type { Order, OrderStatus, OrderItem } from '../types/order';
 import {
   saveOrderToSupabase,
   updateOrderStatusInSupabase,
+  updateOrderDeliveryInSupabase,
   getAllOrdersFromSupabase,
   getCustomerOrdersFromSupabase,
   getCustomerOrdersByPhoneFromSupabase,
@@ -28,6 +29,7 @@ interface CreateOrderInput {
   paymentMethod: 'UPI' | 'Card' | 'NetBanking' | 'COD';
   /** Pass the number already sent to the courier so both systems reference the same order. */
   orderNumber?: string;
+  estimatedDelivery?: string;
   awbCode?: string;
   courierName?: string;
   trackingUrl?: string;
@@ -42,6 +44,11 @@ interface OrderContextType {
     metadata?: {
       cancellationReason?: string;
     }
+  ) => void;
+  updateOrderDelivery: (
+    orderId: string,
+    shippingFee: number,
+    estimatedDelivery?: string
   ) => void;
   getOrderById: (orderId: string) => Order | undefined;
   syncCustomerOrders: (contact: { email?: string | null; phone?: string | null }) => Promise<void>;
@@ -137,7 +144,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       paymentStatus: input.paymentMethod === 'COD' ? 'PENDING' : 'PAID',
       orderStatus: 'PENDING',
       createdAt: new Date().toISOString(),
-      estimatedDelivery: '3-5 Business Days',
+      estimatedDelivery: input.estimatedDelivery || '3-5 Business Days',
       awbCode: input.awbCode,
       courierName: input.courierName,
       trackingUrl: input.trackingUrl,
@@ -191,6 +198,38 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const updateOrderDelivery = useCallback(
+    (orderId: string, shippingFee: number, estimatedDelivery?: string) => {
+      const cleanFee = Number.isFinite(shippingFee) && shippingFee >= 0 ? Math.round(shippingFee) : 0;
+      setOrders((prev) =>
+        prev.map((ord) => {
+          if (ord.id === orderId || ord.orderNumber === orderId) {
+            const newTotal = Math.max(0, ord.subtotal - (ord.discount || 0) + cleanFee);
+            const nextEta =
+              estimatedDelivery !== undefined && estimatedDelivery.trim()
+                ? estimatedDelivery.trim()
+                : ord.estimatedDelivery;
+
+            if (isSupabaseConfigured) {
+              updateOrderDeliveryInSupabase(ord.orderNumber, cleanFee, newTotal, nextEta).catch((err) => {
+                console.warn('[OrderContext] Error updating order delivery in Supabase:', err);
+              });
+            }
+
+            return {
+              ...ord,
+              shippingFee: cleanFee,
+              totalAmount: newTotal,
+              estimatedDelivery: nextEta,
+            };
+          }
+          return ord;
+        })
+      );
+    },
+    []
+  );
+
   const getOrderById = useCallback(
     (orderId: string) => orders.find((o) => o.id === orderId),
     [orders]
@@ -224,13 +263,14 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       orders,
       createOrder,
       updateOrderStatus,
+      updateOrderDelivery,
       getOrderById,
       syncCustomerOrders,
       loadAllOrders,
       metrics,
       clearAllOrders,
     }),
-    [orders, createOrder, updateOrderStatus, getOrderById, syncCustomerOrders, loadAllOrders, metrics, clearAllOrders]
+    [orders, createOrder, updateOrderStatus, updateOrderDelivery, getOrderById, syncCustomerOrders, loadAllOrders, metrics, clearAllOrders]
   );
 
   return <OrderContext.Provider value={value}>{children}</OrderContext.Provider>;
