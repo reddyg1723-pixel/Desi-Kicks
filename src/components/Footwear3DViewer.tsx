@@ -213,7 +213,7 @@ function Footwear3DViewerModal({
         <div className="flex items-center justify-between gap-4 px-5 sm:px-6 py-4 border-b border-gray-200/60 bg-white/50 backdrop-blur-md">
           <div className="min-w-0">
             <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-primary mb-0.5">
-              {category || profile.silhouetteLabel} • 3D View
+              {category || profile.silhouetteLabel} 3D View
             </span>
             <h2 className="text-base sm:text-lg font-black text-gray-900 truncate">
               {productName}
@@ -271,7 +271,7 @@ function Footwear3DViewerModal({
           {isEngineReady && activeGlbUrl && !isLoading && !hasError && (
             <div className="pointer-events-none absolute bottom-3 inset-x-0 flex justify-center z-10">
               <span className="px-3 py-1 rounded-full bg-white/70 backdrop-blur-md border border-white/70 ring-1 ring-black/5 text-[11px] font-medium text-gray-600 shadow-sm">
-                Drag to rotate • Pinch or scroll to zoom
+                Drag to rotate, pinch or scroll to zoom
               </span>
             </div>
           )}
