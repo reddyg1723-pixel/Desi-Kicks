@@ -7,7 +7,9 @@ import { ProductCard } from '../components/ProductCard';
 import { useProductCatalog } from '../context/ProductContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
-import { SAMPLE_PRODUCT_REVIEWS, SIZING_CHART_DATA } from '../constants/productReviews';
+import { SAMPLE_PRODUCT_REVIEWS } from '../constants/productReviews';
+import { SizeGuidePanel } from '../components/SizeGuidePanel';
+import { inferSizeGuideCategory } from '../constants/sizeGuide';
 import { SITE_NAME, SITE_URL } from '../constants/site';
 import type { Product, ProductReview } from '../types/product';
 
@@ -791,32 +793,21 @@ function ProductDetailContent({ product }: { product: Product }) {
               </button>
             </div>
 
-            <div className="overflow-x-auto mb-6">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="bg-gray-100 text-gray-700 font-bold uppercase tracking-wider">
-                    <th className="py-2.5 px-3 rounded-l-lg">India / UK</th>
-                    <th className="py-2.5 px-3">US Size</th>
-                    <th className="py-2.5 px-3">EU Size</th>
-                    <th className="py-2.5 px-3">Foot Length (CM)</th>
-                    <th className="py-2.5 px-3 rounded-r-lg">Inches</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {SIZING_CHART_DATA.map((row) => (
-                    <tr
-                      key={row.uk}
-                      className={row.uk === selectedSize ? 'bg-primary/5 font-bold text-primary' : 'text-gray-700'}
-                    >
-                      <td className="py-2.5 px-3">{row.uk}</td>
-                      <td className="py-2.5 px-3">{row.us}</td>
-                      <td className="py-2.5 px-3">{row.eu}</td>
-                      <td className="py-2.5 px-3">{row.footCm}</td>
-                      <td className="py-2.5 px-3">{row.footInches}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="mb-6">
+              <SizeGuidePanel
+                initialCategory={inferSizeGuideCategory(product)}
+                selectedSize={selectedSize}
+                compact
+                onSelectSize={(sizeLabel) => {
+                  const normalized = sizeLabel.replace(/\s*\(.*?\)\s*/g, '').trim();
+                  if (sizeList.includes(normalized)) {
+                    setSelectedSize(normalized);
+                  } else if (sizeList.includes(sizeLabel)) {
+                    setSelectedSize(sizeLabel);
+                  }
+                  setShowSizeGuide(false);
+                }}
+              />
             </div>
 
             <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100 text-xs text-gray-600 space-y-2">
@@ -828,7 +819,7 @@ function ProductDetailContent({ product }: { product: Product }) {
               <p>3. Mark the longest point of your toes on the paper with a pencil.</p>
               <p>4. Measure the distance in centimeters from the wall edge to your pencil mark.</p>
               <p className="font-bold text-gray-800 pt-1">
-                Tip: Indian feet are naturally broader at the ball. If you fall between sizes or wear thick socks, we recommend choosing 1 size up.
+                Tip: Add +0.5 cm for adult footwear and +1.0 cm for kids’ growing room before matching against the chart (our Size Finder above applies this automatically).
               </p>
             </div>
           </div>

@@ -6,6 +6,7 @@ import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { Icon } from './ui/Icon';
 import { getEnrichedProductDetails } from '../constants/productCatalog';
+import { formatCmRange, getSizeRowsForProduct, sizeLabelsMatch } from '../constants/sizeGuide';
 
 function ProductDetailModalInner({
   productDetails,
@@ -228,23 +229,37 @@ function ProductDetailModalInner({
               </div>
               <p className="mt-2 text-xs text-gray-500">UK / India sizes · Fits true to size; between sizes, go up.</p>
 
-              {showSizeGuide && (
-                <div className="mt-3 grid grid-cols-6 overflow-hidden rounded-lg border border-gray-200 text-center text-[11px]">
-                  {[
-                    ['6', '24.5'],
-                    ['7', '25.5'],
-                    ['8', '26.5'],
-                    ['9', '27.5'],
-                    ['10', '28.5'],
-                    ['11', '29.5'],
-                  ].map(([uk, cm]) => (
-                    <div key={uk} className="border-r border-gray-100 py-2 last:border-r-0">
-                      <div className="font-semibold text-gray-900">UK {uk}</div>
-                      <div className="text-gray-500">{cm} cm</div>
+              {showSizeGuide && (() => {
+                const { category: sizeMeta, rows: guideRows } = getSizeRowsForProduct(product);
+                return (
+                  <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3 text-[11px]">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="font-bold text-gray-900">{sizeMeta.label}</span>
+                      <span className="text-[10px] font-medium text-primary">
+                        +{sizeMeta.defaultBufferCm.toFixed(1)} cm buffer recommended
+                      </span>
                     </div>
-                  ))}
-                </div>
-              )}
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 text-center">
+                      {guideRows.map((row) => {
+                        const isSelected = sizeLabelsMatch(selectedSize, row.sizeLabel);
+                        return (
+                          <div
+                            key={`${row.category}-${row.sizeLabel}`}
+                            className={`rounded-lg border px-2 py-1.5 ${
+                              isSelected
+                                ? 'border-primary bg-primary/10 text-primary'
+                                : 'border-gray-200 bg-white text-gray-700'
+                            }`}
+                          >
+                            <div className="font-bold">{row.sizeLabel.replace(/\s*\(.*?\)\s*/g, '')}</div>
+                            <div className="text-[10px] opacity-85">{formatCmRange(row)}</div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Perks */}

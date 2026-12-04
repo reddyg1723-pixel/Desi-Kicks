@@ -10,6 +10,11 @@ import { useAuth } from '../context/AuthContext';
 import { useWishlist, type WishlistItem } from '../context/WishlistContext';
 import { createReturnExchangeInSupabase, isSupabaseConfigured } from '../lib/supabase';
 import { OrderTrackingModal } from '../components/OrderTrackingModal';
+import { SizeGuidePanel } from '../components/SizeGuidePanel';
+import {
+  recommendSizeFromFootLength,
+  type SizeGuideCategoryId,
+} from '../constants/sizeGuide';
 import type { Order, OrderStatus } from '../types/order';
 
 interface ProfilePageProps {
@@ -73,24 +78,18 @@ const SAVED_PROFILE_KEY = 'craftyoursole_user_profile';
 const SAVED_NOTIF_KEY = 'craftyoursole_notifications';
 const SAVED_EXCHANGES_KEY = 'craftyoursole_exchange_requests';
 
-const AVAILABLE_SIZES = ['UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11'];
+const AVAILABLE_SIZES = [
+  'UK 3', 'UK 4', 'UK 5', 'UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11', 'UK 12',
+];
 const WIDTH_OPTIONS = ['Standard Indian Wide', 'Slim Fit', 'Extra Broad / High Arch'];
 
-const SIZE_CONVERSION_TABLE = [
-  { uk: 'UK 6', us: 'US 7', eu: 'EU 40', cm: 25.0 },
-  { uk: 'UK 7', us: 'US 8', eu: 'EU 41', cm: 25.8 },
-  { uk: 'UK 8', us: 'US 9', eu: 'EU 42', cm: 26.5 },
-  { uk: 'UK 9', us: 'US 10', eu: 'EU 43', cm: 27.3 },
-  { uk: 'UK 10', us: 'US 11', eu: 'EU 44', cm: 28.0 },
-  { uk: 'UK 11', us: 'US 12', eu: 'EU 45', cm: 28.8 },
-];
-const MIN_FOOT_LENGTH_CM = 20;
-const MAX_FOOT_LENGTH_CM = 32;
+const MIN_FOOT_LENGTH_CM = 7;
+const MAX_FOOT_LENGTH_CM = 33.5;
 
 const DEFAULT_FIT_PROFILE: FitProfile = {
   size: 'UK 8',
   footWidth: 'Standard Indian Wide',
-  footLengthCm: '26.5',
+  footLengthCm: '25.8',
 };
 
 const DEFAULT_NOTIFICATIONS: NotificationSettings = {
@@ -245,11 +244,17 @@ function suggestExchangeSize(currentSize: string, fallback: string): string {
   return AVAILABLE_SIZES[index + 1] ?? AVAILABLE_SIZES[index - 1] ?? fallback;
 }
 
-function suggestSizeFromLength(lengthCm: number): string | null {
-  if (!Number.isFinite(lengthCm)) return null;
-  // Smallest size whose last fits the foot; clamp to the largest we make.
-  const fit = SIZE_CONVERSION_TABLE.find((row) => row.cm >= lengthCm);
-  return (fit ?? SIZE_CONVERSION_TABLE[SIZE_CONVERSION_TABLE.length - 1]).uk;
+function suggestSizeFromLength(
+  lengthCm: number,
+  category: SizeGuideCategoryId = 'men',
+): { size: string; targetCm: number; bufferCm: number } | null {
+  const rec = recommendSizeFromFootLength(lengthCm, category);
+  if (!rec) return null;
+  return {
+    size: rec.recommendedRow.sizeLabel.replace(/\s*\(.*?\)\s*/g, '').trim(),
+    targetCm: rec.targetLengthCm,
+    bufferCm: rec.bufferCm,
+  };
 }
 
 function getAuthErrorMessage(err: unknown): string | null {
@@ -570,7 +575,9 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
     handleUpdateFitProfile({ footLengthCm: normalized });
   };
 
-  const suggestedSize = suggestSizeFromLength(Number(fitProfile.footLengthCm));
+  const [fitCategory, setFitCategory] = useState<SizeGuideCategoryId>('men');
+  const fitSuggestion = suggestSizeFromLength(Number(fitProfile.footLengthCm), fitCategory);
+  const suggestedSize = fitSuggestion?.size ?? null;
 
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1445,17 +1452,44 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                         className="w-32 h-10 px-3 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-900 font-bold focus:outline-none focus:ring-2 focus:ring-primary"
                       />
                       <span id="foot-length-hint" className="text-xs text-gray-500">
-                        Measure heel to longest toe in centimeters
+                        Raw heel-to-toe length in cm (+0.5 cm adult / +1.0 cm kids added automatically)
                       </span>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-semibold text-gray-500 mr-1">Match against:</span>
+                      {(
+                        [
+                          ['men', 'Men / India'],
+                          ['women', 'Women'],
+                          ['youth', 'Youth / Petite'],
+                          ['kids', 'Kids (Small)'],
+                          ['eu', 'EU (15–20)'],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setFitCategory(id)}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
+                            fitCategory === id
+                              ? 'bg-gray-900 text-white'
+                              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
                     {footLengthError ? (
                       <p className="text-xs text-red-600 font-medium mt-2" role="alert">{footLengthError}</p>
                     ) : (
+                      fitSuggestion &&
                       suggestedSize &&
                       suggestedSize !== fitProfile.size && (
                         <p className="text-xs text-gray-600 mt-2">
-                          A {fitProfile.footLengthCm} cm foot usually fits{' '}
-                          <strong className="text-gray-900">{suggestedSize}</strong>.{' '}
+                          {fitProfile.footLengthCm} cm + {fitSuggestion.bufferCm.toFixed(1)} cm buffer ={' '}
+                          <span className="font-semibold text-gray-900">{fitSuggestion.targetCm.toFixed(1)} cm</span>{' '}
+                          → fits <strong className="text-gray-900">{suggestedSize}</strong>.{' '}
                           <button
                             type="button"
                             onClick={() => handleUpdateFitProfile({ size: suggestedSize })}
@@ -1472,41 +1506,20 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 {/* International Footwear Size Conversion Chart */}
                 <div className="bg-white rounded-2xl border border-gray-200/90 p-5 shadow-xs">
                   <h4 className="font-bold text-gray-900 text-sm mb-1">
-                    📐 CraftYourSole Footwear Size Converter
+                    📐 CraftYourSole Footwear Size Guide & Finder
                   </h4>
-                  <p className="text-xs text-gray-500 mb-3">
-                    Indian footwear follows standard UK sizing. Check your equivalent US and EU shoe sizes below.
+                  <p className="text-xs text-gray-500 mb-4">
+                    Browse Men, Women, Youth/Petite, Kids, and EU charts below. Raw foot length automatically includes +0.5 cm for adults and +1.0 cm growing room for kids.
                   </p>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left">
-                      <thead>
-                        <tr className="border-b border-gray-200 text-gray-400 font-bold uppercase tracking-wider text-[10px]">
-                          <th className="py-2.5 px-3">Indian / UK</th>
-                          <th className="py-2.5 px-3">US Size</th>
-                          <th className="py-2.5 px-3">EU Size</th>
-                          <th className="py-2.5 px-3">Foot Length</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {SIZE_CONVERSION_TABLE.map((row) => {
-                          const isCurrent = fitProfile.size === row.uk;
-                          return (
-                            <tr
-                              key={row.uk}
-                              className={`border-b border-gray-100 ${
-                                isCurrent ? 'bg-primary/10 font-bold text-primary' : 'text-gray-700'
-                              }`}
-                            >
-                              <td className="py-2 px-3">{row.uk} {isCurrent && '★'}</td>
-                              <td className="py-2 px-3">{row.us}</td>
-                              <td className="py-2 px-3">{row.eu}</td>
-                              <td className="py-2 px-3">{row.cm.toFixed(1)} cm</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                  <SizeGuidePanel
+                    initialCategory={fitCategory}
+                    selectedSize={fitProfile.size}
+                    compact
+                    onSelectSize={(sizeLabel) => {
+                      const clean = sizeLabel.replace(/\s*\(.*?\)\s*/g, '').trim();
+                      handleUpdateFitProfile({ size: clean });
+                    }}
+                  />
                 </div>
 
                 {/* 100% Fit Guarantee */}

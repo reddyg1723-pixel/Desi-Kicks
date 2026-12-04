@@ -6,6 +6,7 @@ export interface ProductDetails {
   slug?: string;
   name: string;
   category: string;
+  gender?: string;
   tag?: string;
   price: string | number;
   originalPrice?: string | number;

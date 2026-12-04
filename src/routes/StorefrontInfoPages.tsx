@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SeoHead } from '../components/SeoHead';
 import { Icon } from '../components/ui/Icon';
-import { SIZING_CHART_DATA } from '../constants/productReviews';
+import { SizeGuidePanel } from '../components/SizeGuidePanel';
 import { SITE_NAME, SITE_URL, SUPPORT_EMAIL } from '../constants/site';
 
 interface PageShellProps {
@@ -158,58 +158,30 @@ export function SizeGuidePage() {
     <>
       <SeoHead
         title={`Footwear Size & Fit Guide (UK, EU & CM) | ${SITE_NAME}`}
-        description="Find your exact CraftYourSole footwear size using our UK, US, EU, and centimetre foot-length conversion chart plus fit advice for mojaris, loafers, and heels."
+        description="Find your exact CraftYourSole footwear size for Men, Women, Youth, Kids, and EU Toddler using our interactive foot-length calculator and cm conversion charts."
         canonicalPath="/size-guide"
       />
       <InfoPageShell
         badge="Precision Fit Guide"
         title="Footwear Size & Fit Chart"
-        subtitle="Measure your foot in centimetres at the end of the day for the most accurate CraftYourSole fit."
+        subtitle="Measure your foot in centimetres and use our interactive size finder — we automatically add +0.5 cm for adults and +1.0 cm growing room for kids."
         breadcrumb="Size & Fit Guide"
-        devBanner={{
-          title: 'Interactive Foot-Length Size Finder Under Development',
-          detail:
-            'An interactive foot-length calculator and per-silhouette width recommender are currently under development. Use the verified UK/US/EU conversion chart below in the meantime.',
-        }}
       >
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 shadow-xs">
-          <table className="w-full text-left border-collapse text-xs sm:text-sm">
-            <thead>
-              <tr className="bg-gray-900 text-white">
-                <th className="py-3.5 px-4 font-bold uppercase tracking-wider">UK / India</th>
-                <th className="py-3.5 px-4 font-bold uppercase tracking-wider">US</th>
-                <th className="py-3.5 px-4 font-bold uppercase tracking-wider">EU</th>
-                <th className="py-3.5 px-4 font-bold uppercase tracking-wider">Foot Length (cm)</th>
-                <th className="py-3.5 px-4 font-bold uppercase tracking-wider">Inches</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {SIZING_CHART_DATA.map((row) => (
-                <tr key={row.uk} className="hover:bg-orange-50/40 transition-colors">
-                  <td className="py-3 px-4 font-bold text-primary">{row.uk}</td>
-                  <td className="py-3 px-4 text-gray-700">{row.us}</td>
-                  <td className="py-3 px-4 text-gray-700">{row.eu}</td>
-                  <td className="py-3 px-4 font-medium text-gray-900">{row.footCm}</td>
-                  <td className="py-3 px-4 text-gray-600">{row.footInches}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <SizeGuidePanel />
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
             <h2 className="font-bold text-sm text-gray-900 mb-1">1. Stand On Paper</h2>
             <p className="text-xs text-gray-600 leading-relaxed">
               Place your heel lightly against a wall on a flat sheet of paper and mark the tip of
-              your longest toe.
+              your longest toe. Measure in cm.
             </p>
           </div>
           <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
-            <h2 className="font-bold text-sm text-gray-900 mb-1">2. Wide Feet & Mojaris</h2>
+            <h2 className="font-bold text-sm text-gray-900 mb-1">2. Comfort & Growing Room</h2>
             <p className="text-xs text-gray-600 leading-relaxed">
-              Handcrafted leather mojaris mold to your instep within 2–3 wears; if between sizes,
-              choose one size up.
+              Add <strong>+0.5 cm</strong> for adult footwear and <strong>+1.0 cm</strong> for kids’
+              growing room before matching to the chart (our Size Finder does this automatically).
             </p>
           </div>
           <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">

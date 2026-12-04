@@ -156,12 +156,16 @@ export const SAMPLE_PRODUCT_REVIEWS: Record<string, ProductReview[]> = {
 };
 
 export const SIZING_CHART_DATA = [
-  { uk: 'UK 4', us: 'US 5', eu: 'EU 37', footCm: '23.0 cm', footInches: '9.0 in' },
-  { uk: 'UK 5', us: 'US 6', eu: 'EU 38', footCm: '23.8 cm', footInches: '9.4 in' },
-  { uk: 'UK 6', us: 'US 7', eu: 'EU 39', footCm: '24.5 cm', footInches: '9.6 in' },
-  { uk: 'UK 7', us: 'US 8', eu: 'EU 40.5', footCm: '25.4 cm', footInches: '10.0 in' },
-  { uk: 'UK 8', us: 'US 9', eu: 'EU 42', footCm: '26.2 cm', footInches: '10.3 in' },
-  { uk: 'UK 9', us: 'US 10', eu: 'EU 43', footCm: '27.1 cm', footInches: '10.7 in' },
-  { uk: 'UK 10', us: 'US 11', eu: 'EU 44.5', footCm: '28.0 cm', footInches: '11.0 in' },
-  { uk: 'UK 11', us: 'US 12', eu: 'EU 46', footCm: '28.8 cm', footInches: '11.3 in' },
+  { uk: 'UK 1', us: 'US 2', eu: 'EU 33', footCm: '19.5 – 20.0 cm', footInches: '7.7 – 7.9 in' },
+  { uk: 'UK 2', us: 'US 3', eu: 'EU 34.5', footCm: '20.8 – 21.2 cm', footInches: '8.2 – 8.3 in' },
+  { uk: 'UK 3', us: 'US 4', eu: 'EU 36', footCm: '21.6 – 22.0 cm', footInches: '8.5 – 8.7 in' },
+  { uk: 'UK 4', us: 'US 5', eu: 'EU 37', footCm: '22.5 – 23.0 cm', footInches: '8.9 – 9.1 in' },
+  { uk: 'UK 5', us: 'US 6', eu: 'EU 38', footCm: '23.5 – 24.0 cm', footInches: '9.3 – 9.4 in' },
+  { uk: 'UK 6', us: 'US 7', eu: 'EU 39', footCm: '24.1 – 25.0 cm', footInches: '9.5 – 9.8 in' },
+  { uk: 'UK 7', us: 'US 8', eu: 'EU 40.5', footCm: '25.0 – 25.7 cm', footInches: '9.8 – 10.1 in' },
+  { uk: 'UK 8', us: 'US 9', eu: 'EU 42', footCm: '26.0 – 26.4 cm', footInches: '10.2 – 10.4 in' },
+  { uk: 'UK 9', us: 'US 10', eu: 'EU 43', footCm: '26.7 – 27.0 cm', footInches: '10.5 – 10.6 in' },
+  { uk: 'UK 10', us: 'US 11', eu: 'EU 44.5', footCm: '27.3 – 27.9 cm', footInches: '10.7 – 11.0 in' },
+  { uk: 'UK 11', us: 'US 12', eu: 'EU 46', footCm: '28.3 – 28.8 cm', footInches: '11.1 – 11.3 in' },
+  { uk: 'UK 12', us: 'US 13', eu: 'EU 47', footCm: '29.0 – 29.6 cm', footInches: '11.4 – 11.7 in' },
 ];
