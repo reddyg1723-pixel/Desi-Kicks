@@ -181,7 +181,9 @@ function CartLine({ item, product, onQuantity, onSize, onRemove }: CartLineProps
       src={item.img}
       alt={item.name}
       loading="lazy"
-      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+      width={300}
+      height={300}
+      className="h-full w-full object-contain"
     />
   );
 
@@ -323,7 +325,7 @@ function EmptyBag({ onShop }: { onShop: () => void }) {
                 <img
                   src={p.img}
                   alt=""
-                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  className="h-full w-full object-contain"
                 />
               </Link>
             ))}
@@ -781,7 +783,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
             <ul className="space-y-4 p-5">
               {placedOrder.items.map((item) => (
                 <li key={item.id} className="flex items-center gap-4">
-                  <img src={item.img} alt="" className="h-16 w-16 rounded-xl bg-neutral-100 object-cover" />
+                  <img src={item.img} alt="" className="h-16 w-16 rounded-xl bg-neutral-100 object-contain" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-gray-900">{item.productName}</p>
                     <p className="text-xs text-gray-500">
@@ -879,7 +881,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
           {cartItems.map((item) => (
             <li key={item.id} className="flex items-center gap-3">
               <div className="relative">
-                <img src={item.img} alt="" className="h-14 w-14 rounded-xl bg-white object-cover" />
+                <img src={item.img} alt="" className="h-14 w-14 rounded-xl bg-white object-contain" />
                 <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-gray-900 px-1 text-[10px] font-semibold text-white">
                   {item.quantity}
                 </span>

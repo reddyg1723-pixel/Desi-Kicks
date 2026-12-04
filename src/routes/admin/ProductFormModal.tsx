@@ -170,7 +170,7 @@ export function AddProductModal({
                 onChange={(url) => setFormData({ ...formData, img: url })}
                 folder="products"
                 required
-                helperText="Primary photo shown on product cards, category grids, and hero displays."
+                helperText="Recommended: 1:1 square (300×300px or higher). Shown on product cards, category grids, and product details."
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -377,7 +377,7 @@ export function EditProductModal({
                 onChange={(url) => setFormData({ ...formData, img: url })}
                 folder="products"
                 required
-                helperText="Primary photo shown on product cards, category grids, and hero displays."
+                helperText="Recommended: 1:1 square (300×300px or higher). Shown on product cards, category grids, and product details."
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">

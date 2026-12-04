@@ -319,7 +319,7 @@ function ProductDetailContent({ product }: { product: Product }) {
                         : 'ring-1 ring-gray-200 opacity-70 hover:opacity-100'
                     }`}
                   >
-                    <img src={imgUrl} alt="" className="h-full w-full object-cover mix-blend-multiply" />
+                    <img src={imgUrl} alt="" className="h-full w-full object-contain mix-blend-multiply" />
                   </button>
                 ))}
               </div>
@@ -745,7 +745,7 @@ function ProductDetailContent({ product }: { product: Product }) {
                 View all
               </Link>
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-8 md:gap-x-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 md:gap-x-5">
               {relatedProducts.map((rel) => (
                 <ProductCard key={rel.id} product={rel} />
               ))}

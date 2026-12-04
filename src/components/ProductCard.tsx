@@ -130,10 +130,10 @@ export function ProductCard({ product, className = '' }: ProductCardProps) {
               alt={name}
               loading="lazy"
               decoding="async"
-              width={600}
-              height={600}
+              width={300}
+              height={300}
               onError={() => setImgFailed(true)}
-              className={`h-full w-full object-cover transition-all duration-700 ease-out group-hover:scale-[1.04] ${
+              className={`h-full w-full object-contain object-center transition-opacity duration-500 ease-out ${
                 hoverImg ? 'group-hover:opacity-0' : ''
               } ${isOutOfStock ? 'opacity-60 grayscale-[40%]' : ''}`}
             />
@@ -144,9 +144,9 @@ export function ProductCard({ product, className = '' }: ProductCardProps) {
                 aria-hidden="true"
                 loading="lazy"
                 decoding="async"
-                width={600}
-                height={600}
-                className="absolute inset-0 h-full w-full object-cover opacity-0 transition-all duration-700 ease-out group-hover:scale-[1.04] group-hover:opacity-100"
+                width={300}
+                height={300}
+                className="absolute inset-0 h-full w-full object-contain object-center opacity-0 transition-opacity duration-500 ease-out group-hover:opacity-100"
               />
             )}
           </>

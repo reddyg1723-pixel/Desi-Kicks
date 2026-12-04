@@ -102,7 +102,7 @@ export function MobileSearch() {
                     <img
                       src={item.img}
                       alt={item.name}
-                      className="w-11 h-11 object-cover rounded-lg shrink-0 border border-gray-100"
+                      className="w-11 h-11 object-contain bg-neutral-100 rounded-lg shrink-0 border border-gray-100"
                     />
                     <div className="flex-1 min-w-0">
                       <h5 className="font-semibold text-xs text-gray-900 truncate">{item.name}</h5>

@@ -129,7 +129,7 @@ export function ImageUploadField({
               <img
                 src={value}
                 alt="Uploaded preview"
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain"
                 onError={(e) => {
                   (e.target as HTMLImageElement).src =
                     'https://images.unsplash.com/photo-1542291026-7eec264c27ff?q=80&w=800&auto=format&fit=crop';

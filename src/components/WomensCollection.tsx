@@ -321,14 +321,17 @@ export function WomensCollection({
                 <div
                   key={product.id}
                   onClick={() => navigate(`/products/${product.slug}`)}
-                  className="group w-[280px] sm:w-[320px] md:w-[340px] shrink-0 snap-start flex flex-col bg-white rounded-2xl md:rounded-3xl overflow-hidden border border-gray-100 hover:border-gray-200 shadow-xs hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 cursor-pointer relative select-none"
+                  className="group w-[220px] sm:w-[250px] md:w-[280px] lg:w-[300px] shrink-0 snap-start flex flex-col bg-white rounded-2xl md:rounded-3xl overflow-hidden border border-gray-100 hover:border-gray-200 shadow-xs hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 cursor-pointer relative select-none"
                 >
-                  {/* Visual Canvas */}
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-neutral-100">
+                  {/* 1:1 Visual Canvas */}
+                  <div className="relative aspect-square w-full overflow-hidden bg-neutral-100">
                     <img
                       src={product.img}
                       alt={product.name}
-                      className="w-full h-full object-cover object-center group-hover:scale-106 transition-transform duration-700 ease-out"
+                      width={300}
+                      height={300}
+                      decoding="async"
+                      className="w-full h-full object-contain object-center transition-opacity duration-300"
                       loading="lazy"
                     />
 

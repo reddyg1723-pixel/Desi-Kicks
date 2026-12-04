@@ -3,7 +3,8 @@
 > **Target Release:** Q1/Q2 2026  
 > **Repository:** `Desi-Kicks`  
 > **Brand Identity:** CraftYourSole (`craftyoursole.in`)  
-> **Status:** Pre-Launch Beta / Production Readiness Stage  
+> **Status:** Pre-Launch Beta / Admin RBAC Active (Phase 3B & Phase 4 In Progress)  
+> **Last Updated:** 2026-12-03  
 
 ---
 
@@ -31,14 +32,16 @@ This document outlines the strategic product vision, technical architecture mile
 ```mermaid
 flowchart TD
     P1["Phase 1: Storefront & Discovery (Complete)"] --> P2["Phase 2: Relational DB & Auth (Complete)"]
-    P2 --> P3["Phase 3: Admin Portal & CMS (Complete)"]
-    P3 --> P4["Phase 4: Checkout, Payments & Logistics (Planned)"]
+    P2 --> P3["Phase 3A: Admin Portal, RBAC & CMS (Complete)"]
+    P3 --> P3B["Phase 3B: Extended Admin Modules & AI Suite (Planned)"]
+    P3B --> P4["Phase 4: Checkout, Payments & Logistics (In Progress)"]
     P4 --> P5["Phase 5: Real-time Tracking & Alerts (Planned)"]
     P5 --> P6["Phase 6: Custom Soles & Omnichannel Scale (Planned)"]
 
     style P1 fill:#dcfce7,stroke:#16a34a,stroke-width:2px;
     style P2 fill:#dcfce7,stroke:#16a34a,stroke-width:2px;
     style P3 fill:#dcfce7,stroke:#16a34a,stroke-width:2px;
+    style P3B fill:#fef3c7,stroke:#d97706,stroke-width:2px;
     style P4 fill:#e0f2fe,stroke:#0284c7,stroke-width:2px;
     style P5 fill:#f3e8ff,stroke:#9333ea,stroke-width:2px;
     style P6 fill:#f1f5f9,stroke:#64748b,stroke-width:2px;
@@ -118,72 +121,100 @@ flowchart TD
 
 ---
 
-### Phase 3: Admin Operations Portal & Merchandising CMS (✅ Completed)
-*Goal: Empower store managers with full catalog, order fulfillment, merchandising, and customer service control.*
+### Phase 3A: Admin Operations Portal, RBAC & Merchandising CMS (✅ Completed)
+*Goal: Empower store teams with role-based access control, finance/security operations, and core catalog, order, and CMS controls.*
 
-#### ✅ Completed in Phase 3:
+#### ✅ Completed in Phase 3A:
+- [x] **Role-Based Access Control & Team Management (`rbac.ts`, `adminAuth.ts`, `TeamSection.tsx`, `AccountSection.tsx`)**:
+  - Three roles (`super_admin`, `manager`, `finance`) and 14 granular permissions enforced in UI and Supabase RLS (`20261202_01_admin_rbac.sql`).
+  - Super Admin can invite, edit permissions, disable/re-enable, and remove team members via `/admin/team`; per-person Supabase Auth sign-in with legacy fallback when RBAC tables are absent.
+- [x] **Finance, P&L & Expense Module (`FinanceSection.tsx`, `financeService.ts`)**:
+  - Revenue, Profit & Loss reports, monthly breakdown, and CSV exports (orders, expenses, P&L).
+  - COD vs Prepaid payment tracking (`UPI`, `Card`, `NetBanking`, `COD`), configurable footwear GST slabs, and Supabase `expenses` log.
+- [x] **Security, 2FA, Fraud & Backup Controls (`SecuritySection.tsx`, `TwoFactorPanel.tsx`, `securityService.ts`, `securityStore.ts`, `fraudDetection.ts`)**:
+  - Append-only `audit_logs` with IP/UA stamping, `login_history` + brute-force lockout (`20261202_02_admin_security.sql`), sign out other devices, and TOTP 2FA enrollment/enforcement.
+  - Heuristic order fraud risk scoring and `fraud_blocklist` (Phone, Email, IP, Pincode).
+  - Full JSON snapshot export, PostgreSQL `.sql` dump export, and product-level restore.
 - [x] **Executive Analytics Dashboard (`DashboardSection.tsx`)**:
-  - Gross Merchandise Value (GMV), Total Orders, Average Order Value (AOV), and Pipeline Counts.
-  - Trailing 7-day revenue visualization, category sales distribution, and top-selling SKUs.
+  - 4 KPI cards (`Gross Revenue`, `Total Orders` + AOV, `Pending Dispatch`, `Total Inventory` + low-stock count).
+  - Trailing 7-day revenue bar chart, category sales distribution, low-stock alerts (`stock <= 5`), and top-selling products table.
 - [x] **Admin Navigation & Sub-Routes (`AdminPage.tsx`, `AdminSidebar.tsx`)**:
-  - Modular sub-routing: `/admin/dashboard`, `/admin/catalog`, `/admin/orders`, `/admin/returns`, `/admin/coupons`, `/admin/banners`.
-- [x] **Full Product Catalog UI & Forms (`CatalogSection.tsx`, `ProductFormModal.tsx`)**:
-  - Add, edit, and soft-delete product modals with 5-angle image gallery preview.
-  - Configurable taxonomy categories, subcategories, gender, artisan region, and material specs.
-- [x] **Per-Size Inventory Manager UI (`SizeInventoryManager.tsx`)**:
-  - Individual stock quantities across UK 1 to UK 12.
-  - Visual low-stock alert badges (`stock <= 5`) and quick gender presets (Men UK 6-12, Women UK 3-8, Kids UK 1-5).
-- [x] **Direct Image Uploads (`ImageUploadField.tsx`)**:
-  - Drag-and-drop file upload directly to Supabase Storage (`product-images`) with automatic public URL generation.
-- [x] **Admin Order Status Updates to Database (`OrdersSection.tsx`, `OrderContext.tsx`, `supabase.ts`)**:
-  - Advancing orders from Pending → Packing → Shipped → Delivered directly executes update queries in Supabase.
-- [x] **Order Fulfillment & Approval Workflow (`OrdersSection.tsx`, `ShippingLabelModal.tsx`, `DeclineOrderModal.tsx`)**:
-  - Accept & Decline merchant controls for incoming orders (`PENDING`).
-  - Accepting an order automatically transitions status to `SHIPPED` and triggers instant carrier shipping label generation (AWB barcode, consignee & RTO hub details, COD/prepaid billing indicators, print-ready 4"x6" layout).
-  - Declining an order cancels the transaction with merchant reason logging and automated refund processing for prepaid orders.
-- [x] **Cloud Persistence for Hero Banners (`BannersSection.tsx`, `HeroContext.tsx`, `supabase.ts`)**:
-  - Add, edit, activate/deactivate, and reorder homepage hero slides with desktop & mobile asset URLs.
-  - Backed by Supabase `hero_slides` table with client fallback for multi-user synchronization.
-- [x] **Coupons CMS in Admin (`CouponsSection.tsx`, `supabase.ts`, `CartPage.tsx`)**:
-  - Create, view, search, and toggle active status for percentage and flat discount promo codes.
-  - Real-time synchronization with Supabase `coupons` table and live storefront validation in `CartPage.tsx`.
-- [x] **Size Exchange Admin Queue (`ReturnsSection.tsx`, `ProfilePage.tsx`, `supabase.ts`)**:
-  - Full queue displaying customer size exchange requests submitted from `ProfilePage.tsx` under the 36-hour exchange-only policy.
-  - Step-by-step return state pipeline (`REQUESTED` → `APPROVED` → `SCHEDULED_PICKUP` → `IN_TRANSIT` → `REPLACED_DELIVERED` / `REJECTED`).
-  - Storefront enforces strict Exchange-Only policy with zero monetary returns/refunds.
+  - Permission-guarded sub-routes: `/admin/dashboard`, `/admin/products` (`/admin/catalog`), `/admin/orders`, `/admin/returns`, `/admin/coupons`, `/admin/banners`, `/admin/footer`, `/admin/finance`, `/admin/security`, `/admin/team`, `/admin/account`.
+- [x] **Full Product Catalog UI & Forms (`CatalogSection.tsx`, `ProductFormModal.tsx`, `SizeInventoryManager.tsx`, `ImageUploadField.tsx`)**:
+  - Add, edit, delete, and toggle Live/Draft status with primary + 4 additional images uploaded to Supabase Storage (`product-images`).
+  - Per-size inventory matrix across UK 1 to UK 12 with gender presets and low-stock / out-of-stock indicators.
+- [x] **Order Approval & Status Updates (`OrdersSection.tsx`, `DeclineOrderModal.tsx`, `OrderContext.tsx`)**:
+  - Accept (`PENDING` → `SHIPPED`) and Decline (`→ CANCELLED` with reason logging) merchant actions, plus `SHIPPED` → `DELIVERED` confirmation and NimbusPost AWB display when booked at checkout.
+- [x] **Per-Page Hero Banner CMS (`BannersSection.tsx`, `BannerFormModal.tsx`, `HeroContext.tsx`, `20261202_04_hero_banners_per_page.sql`)**:
+  - Add, edit, activate/deactivate, and reorder slides across Homepage, All Collections, Men, Women, Kids, and Login with desktop, mobile, and WebP asset fields.
+- [x] **Coupons CMS (`CouponsSection.tsx`, `CartPage.tsx`)**:
+  - Create, search, filter, activate/deactivate, and delete `PERCENT` / `FLAT` coupons with minimum order value and expiry date.
+- [x] **36-Hour Size Exchange Queue (`ReturnsSection.tsx`, `ProfilePage.tsx`)**:
+  - Exchange-only policy queue (`SCHEDULED_PICKUP` → `IN_TRANSIT` → `COMPLETED` / `REJECTED`) with monetary returns disabled.
 - [x] **Storefront Maintenance Mode Switch (`AdminHeader.tsx`, `AdminPage.tsx`, `MaintenanceScreen.tsx`, `App.tsx`)**:
-  - Instant one-click toggle in Admin header to lock customer storefront during catalog restocking or upgrades.
-  - Displays a high-converting, branded maintenance announcement with customer support contacts and admin bypass link.
-- [x] **Editable Footer CMS (`FooterSection.tsx`, `FooterContext.tsx`, `Footer.tsx`, `supabase.ts`)**:
-  - Full WYSIWYG & structured admin portal editor for all storefront footer columns, links, social channels, concierge contacts, and legal copy.
-  - Real-time cloud synchronization via Supabase `site_settings` table and instant interactive live preview.
-- [x] **Admin Authentication Guard (`AdminLoginPage.tsx`, `AdminPage.tsx`)**:
-  - Configurable credentials via environment variables (`VITE_ADMIN_USER`, `VITE_ADMIN_PASSWORD`), persistent session tokens, and route protection.
+  - Instant one-click toggle in the Admin header to lock the storefront behind a branded maintenance screen.
+- [x] **Editable Footer CMS (`FooterSection.tsx`, `FooterContext.tsx`, `Footer.tsx`)**:
+  - Structured editor with live preview for brand/perks, collection/support/legal links, 36h exchange copy, contact info, and payment badges synced via `site_settings`.
 
 ---
 
-### Phase 4: Headless Checkout, Payment Gateway & Shiprocket Logistics
-*Goal: Convert high-intent customer traffic into completed transactions with seamless Indian logistics.*
+### Phase 3B: Extended Admin Modules, Catalog Specs & AI/Analytics Suite (📋 Planned)
+*Goal: Complete the remaining admin portal capabilities across catalog attributes, fulfillment, delivery/pincode pricing, customer retention, moderation, support, promotions, and analytics.*
 
-- [ ] ⚠️ **Shiprocket Headless Checkout Integration (`FR-11`)**:
-  - Replace simulation in `CartPage.tsx` with 1-click checkout powered by Shiprocket Headless Checkout.
-  - Instant mobile OTP verification and pre-filled address intelligence across 200M+ Indian online shoppers.
-  - Native support for UPI Intent (GPay, PhonePe, Paytm), Credit/Debit Cards, NetBanking, and verified COD.
+- [ ] **Dashboard KPIs & AI Smart Insights (`DashboardSection.tsx`)**:
+  - Replace static 30-day revenue delta with live period-over-period calculation.
+  - Add KPI cards for Net Profit, Active Users, Exchange Requests, Churn Rate, Retention Rate, Revenue at Risk, and Conversion Rate.
+  - Add automated **AI Smart Insights** anomaly alerts (weekly sales drops, category cart abandonment, top profitable city).
+- [ ] **Extended Catalog Attributes, Brands & Stock Intelligence (`CatalogSection.tsx`, `ProductFormModal.tsx`, `ProductCard.tsx`, `taxonomy.ts`)**:
+  - Add **SKU** and **barcode generation** per product/variant.
+  - Add **Brand / Company attribution** (e.g., GSR Footwear, Lohith Kumar Shoe Mart, Craft Your Sole) and render directly beneath product images on storefront cards.
+  - Expand/align top-level categories (`Slippers`, `Sandals`, `Casual Shoes`, `Sneakers`, `Sports Footwear`, `Ortho`, `Other Accessories`).
+  - Add structured footwear fit specs: **Colors**, **Toe Designs** (`Closed`, `Open`, `Single-Strap`, `Multi-Strap`, `Toe-Post`, `Slide`), **Comfort Tags** (`Arch Support`, `Memory Foam`, `Extra Cushion`), and **Toe-Area Width** (`Narrow`, `Normal`, `Wide`).
+  - Add **fast-moving item tracking** and **dead-stock analysis**.
+- [ ] **Full Order Pipeline, 80×40 Labels & ₹10 COD Fee (`OrdersSection.tsx`, `order.ts`, `CartPage.tsx`)**:
+  - Expand status transitions across *Pending → Confirmed → Packed → Shipped → Out for Delivery → Delivered* (and *Declined/Cancelled*).
+  - Build **automated 80×40 printable shipping labels** (name, full address, phone, barcode/order ID) and admin-side invoice/receipt printing.
+  - Implement and track the **₹10 COD fee** in checkout (`CartPage.tsx`), order totals, and Finance reports.
+- [ ] **Delivery, Pincode & Charges Management (`/admin/delivery`)**:
+  - Admin editor for standard and region-wise delivery charges.
+  - Serviceable pincode CRUD with per-pincode estimated delivery days and COD availability toggles, wired to storefront pincode checks (`ProductDetailPage.tsx`, `CartPage.tsx`).
+  - Regional shipping performance analytics.
+- [ ] **Banner Resize, Today's Deals & Multi-Language CMS (`BannersSection.tsx`, `Hero.tsx`)**:
+  - In-admin image cropping/resizing, compact main hero height option, and **"Today's Deals"** banner controls.
+  - Multi-language content management (i18n) for product descriptions, banners, and notifications.
+- [ ] **Customer Management & Churn Prediction (`/admin/customers`)**:
+  - User directory with order history, login activity, loyalty status, and account block/restrict actions.
+  - Churn risk scoring (`Low`, `Medium`, `High`) based on inactivity, purchase frequency, and cart abandonment, with targeted re-engagement offer triggers.
+- [ ] **Review & Rating Moderation (`/admin/reviews`)**:
+  - Moderation queue to **Approve** (publish), **Hide** (unpublish), or **Report/Flag Misuse** on customer reviews, highlight verified buyers, and inspect Comfort/Quality/Durability/Fit sub-ratings.
+- [ ] **Customer Support & Case Management (`/admin/support`, `StorefrontInfoPages.tsx`)**:
+  - Support ticket queue (`FV-YYYY-XXXXXX`) filterable by Status (*Open, In Progress, Resolved, Closed*), Category (*Order, Size/Fit, Exchange, Payment, Technical*), Date, and Priority (*High, Medium, Low*).
+  - Direct customer replies, internal admin-only notes, priority overrides, and spam ticket deletion.
+- [ ] **Promotions & AI Recommendation Controls (`CouponsSection.tsx` / `/admin/offers`)**:
+  - Festival/flash sales scheduler, BOGO offers, first-time user discounts, and referral/loyalty rewards.
+  - Admin controls for "Frequently Bought Together," trending footwear, seasonal collections, and personalized size/shape recommendation rules.
+- [ ] **Analytics & Reporting Suite (`/admin/analytics`)**:
+  - Daily/weekly/monthly/yearly sales charts, expense breakdowns, net profit margins, and **AI sales forecasting**.
+  - State/city revenue heatmaps, best-selling products, most-searched/voice-searched terms, and peak shopping hour graphs.
+
+---
+
+### Phase 4: Headless Checkout, Payment Gateway & Courier Logistics (`nimbuspost.ts`)
+*Goal: Convert high-intent customer traffic into completed transactions with seamless Indian payments and logistics.*
+
+- [ ] ⚠️ **Payment Gateway / Headless Checkout Integration (`FR-11`)**:
+  - Replace simulated prepaid checkout in `CartPage.tsx` with a live payment gateway / headless checkout.
+  - Native support for UPI Intent (GPay, PhonePe, Paytm), Credit/Debit Cards, NetBanking, and verified COD (with **₹10 COD fee**).
 - [ ] ⚠️ **Webhook Verification & Serverless Payment Confirmation (`FR-10`)**:
   - Edge/Serverless function to verify payment signatures before confirming orders in the Supabase `orders` table.
-- [ ] ⚠️ **Shiprocket Pincode Serviceability & Delivery SLA Query (`FR-04`)**:
-  - Dynamic API query to check courier reachability across 19,000+ Indian pincodes.
-  - Display exact estimated delivery turnaround (e.g., "Delivery by Tuesday, 24th Nov") replacing mock date math.
-- [ ] ⚠️ **Shiprocket Automated Fulfillment API (`FR-15`)**:
-  - Trigger automated Air Waybill (AWB) generation upon transitioning order to `Packing`/`Shipped` in Admin.
-  - Multi-courier auto-allocation (BlueDart, Delhivery, DTDC, Xpressbees) based on lowest cost and highest delivery speed.
-  - Automated shipping label & GST invoice PDF download directly from Admin.
-- [ ] **Contact & Newsletter Form Persistence (`FR-14`)**:
-  - Wire `/contact` form and footer newsletter input to store inquiries in Supabase or send transactional emails to `support@craftyoursole.in`.
-- [ ] **Storefront Maintenance Mode Switch (`FR-26`)**:
-  - Add an instant toggle in `/admin` backed by `VITE_MAINTENANCE_MODE` to gracefully hold customer traffic during catalog overhauls.
-- [ ] **Coupons CMS in Admin (`FR-29`)**:
-  - Dedicated tab in Admin to add, modify, and expire promotional coupon codes in the Supabase `coupons` table.
+- [ ] ⚠️ **Live Pincode Serviceability & Delivery SLA Query (`FR-04`)**:
+  - Combine admin-configured pincode/delivery rules with courier serviceability API (`nimbuspost.ts`) across Indian pincodes.
+  - Display exact estimated delivery turnaround and COD eligibility replacing mock date math in `ProductDetailPage.tsx`.
+- [ ] ⚠️ **Automated Courier Fulfillment & 80×40 Label Generation (`FR-15`)**:
+  - Trigger automated Air Waybill (AWB) generation upon order approval/packing in Admin (`nimbuspost.ts`).
+  - Automated **80×40** shipping label & GST invoice PDF/print generation directly from `OrdersSection.tsx`.
+- [ ] **Contact, Support Ticket & Newsletter Persistence (`FR-14`)**:
+  - Wire `/contact` form (`FV-YYYY-XXXXXX` cases) and footer newsletter input to Supabase.
 
 ---
 
@@ -222,17 +253,17 @@ flowchart TD
 
 ## 🎯 Immediate Launch Blockers & Action Checklist
 
-Before launching the storefront to the public, the following 7 action items must be completed:
+Before launching the storefront to the public, the following key action items must be completed:
 
 | # | Action Item | Priority | Target Files / Scope | Deliverable |
 | :-: | :--- | :---: | :--- | :--- |
-| **1** | **Shiprocket 1-Click Checkout & UPI Integration** | 🚨 P0 | `src/routes/CartPage.tsx`, `src/lib/shiprocket.ts` | Complete payment processing and address pre-fill |
-| **2** | **Payment Webhook Verification** | 🚨 P0 | Serverless function / Supabase Edge Functions | Verified transaction callbacks before order confirmation |
-| **3** | **Live Pincode Serviceability Check** | 🚨 P1 | `src/routes/CartPage.tsx`, `src/routes/ProductDetailPage.tsx` | Real-time SLA delivery dates based on entered PIN |
-| **4** | **Admin Shiprocket AWB Generation** | 🚨 P1 | `src/routes/admin/OrdersSection.tsx` | 1-click shipping label and AWB creation in Admin |
-| **5** | **Contact & Newsletter Form Persistence** | ⚠️ P2 | `src/routes/StorefrontInfoPages.tsx`, `src/components/Footer.tsx` | Store customer messages in database |
-| **6** | **Coupons Management Tab in Admin** | ⚠️ P2 | `src/routes/AdminPage.tsx`, `src/routes/admin/` | Visual UI to create and disable discount codes |
-| **7** | **Storefront Maintenance Mode Toggle** | ⚠️ P2 | `src/routes/admin/AdminHeader.tsx`, `src/App.tsx` | Quick kill-switch for storefront during updates |
+| **1** | **Phase 3 RLS Lockdown on Store Tables** | 🚨 P0 | `supabase/migrations/20261202_03_lock_down_tables.sql` | Lock `orders`, `products`, `coupons`, etc. to authenticated admin permissions |
+| **2** | **Live Payment Gateway & UPI Integration** | 🚨 P0 | `src/routes/CartPage.tsx` | Real prepaid payment processing, signature check, and ₹10 COD fee |
+| **3** | **Payment Webhook Verification** | 🚨 P0 | Supabase Edge Functions | Verified transaction callbacks before order confirmation |
+| **4** | **Live Pincode Serviceability & Delivery Charges** | 🚨 P1 | `src/routes/CartPage.tsx`, `src/routes/ProductDetailPage.tsx`, `/admin/delivery` | Admin-editable delivery/COD rules & real SLA dates per PIN |
+| **5** | **Admin 80×40 Shipping Labels & AWB** | 🚨 P1 | `src/routes/admin/OrdersSection.tsx`, `src/services/nimbuspost.ts` | Printable 80×40 shipping labels, invoices, and full order status pipeline |
+| **6** | **Support Ticket Queue (`FV-YYYY-XXXXXX`) & Contact Sync** | ⚠️ P2 | `src/routes/StorefrontInfoPages.tsx`, `/admin/support` | Persistent customer tickets, replies, internal notes, and newsletter sync |
+| **7** | **Review Moderation & Customer Directory** | ⚠️ P2 | `/admin/reviews`, `/admin/customers` | Approve/hide/flag reviews and manage customers & churn risk |
 
 ---
 
@@ -251,8 +282,9 @@ Before launching the storefront to the public, the following 7 action items must
   - Admin login, product creation, stock adjustment, and order state transition.
 
 ### 2. Security & RLS Lockdown
-- [ ] Replace demo permissive Supabase RLS policies with strict JWT role validation (`auth.role() = 'admin'` or authenticated service role).
-- [ ] Secure admin credentials with hashed backend tokens rather than client-evaluated environment variables.
+- [x] Implement per-person Supabase Auth RBAC (`super_admin`, `manager`, `finance`), 14 granular permissions, 2FA/MFA, audit logging, login lockout, and fraud blocklist (`20261202_01_admin_rbac.sql`, `20261202_02_admin_security.sql`).
+- [ ] Enforce Phase 3 RLS lockdown on live store tables (`20261202_03_lock_down_tables.sql`) — verified `orders` still returns rows to `anon` in live Supabase and needs re-application.
+- [ ] Remove legacy shared-credential fallback (`VITE_ADMIN_USER` / `VITE_ADMIN_PASSWORD` in `AdminPage.tsx`) once Phase 3 is enforced and all team members use RBAC accounts.
 
 ### 3. Performance & Asset Delivery
 - [ ] Migrate local photography in `src/assets/hero/` to a globally distributed Image CDN (Cloudinary / Supabase Image Transformation) with automatic AVIF/WebP generation and responsive `srcset`.
@@ -266,7 +298,7 @@ Before launching the storefront to the public, the following 7 action items must
 - [ ] Remove all fallback/placeholder catalog data (`FALLBACK_BEST_SELLERS`, `WOMEN_PLACEHOLDER_PRODUCTS`, `PRODUCT_CATALOG_DETAILS` fallbacks, `ALL_PRODUCTS` in `search.ts`, `MOCK_IDS`).
 - [ ] Remove demo orders (`INITIAL_ORDERS`, `resetOrders` / "Load Demo Orders"), sample reviews (`SAMPLE_PRODUCT_REVIEWS`), default coupons/returns (`DEFAULT_COUPONS`, `DEFAULT_RETURNS`, offline coupon fallback in `CartPage.tsx`), and static dashboard KPI delta (`DashboardSection.tsx`).
 - [ ] Remove security/auth demo fallbacks (`DEFAULT_AUDIT_LOGS`, `DEFAULT_LOGIN_HISTORY`, `'123456'` 2FA bypass, simulated IP/restore in `securityService.ts` / `SecuritySection.tsx`, `DEFAULT_BLOCKLIST`, hardcoded admin fallback credentials in `AdminPage.tsx`).
-- [ ] Remove Shiprocket simulation modes, fallback credentials in `shiprocket.ts`, fallback AWB/barcode simulation in `ShippingLabelModal.tsx`, and mock pincode ETA math in `ProductDetailPage.tsx`.
+- [ ] Remove NimbusPost simulation modes and mock pincode ETA math in `ProductDetailPage.tsx`.
 - [ ] Separate/remove seed `INSERT` statements from production `supabase-schema.sql`.
 
 ---
@@ -288,16 +320,19 @@ Before launching the storefront to the public, the following 7 action items must
 | **FR-11** | Shiprocket 1-click headless checkout | `CartPage.tsx` | 🚧 In Progress |
 | **FR-12** | Printable GST tax invoices | `ProfilePage.tsx` | ✅ Completed |
 | **FR-13** | Self-serve customer size exchange | `ProfilePage.tsx` | ✅ Completed |
-| **FR-14** | Contact & newsletter persistence | `StorefrontInfoPages.tsx`, `Footer.tsx` | 📋 Planned |
-| **FR-15** | Automated Shiprocket AWB fulfillment | `OrdersSection.tsx` | 🚧 In Progress |
+| **FR-14** | Contact, support tickets (`FV-YYYY-XXXXXX`) & newsletter persistence | `StorefrontInfoPages.tsx`, `Footer.tsx`, Admin Support | 📋 Planned |
+| **FR-15** | Automated AWB, 80×40 labels & full order pipeline | `OrdersSection.tsx`, `nimbuspost.ts` | 🚧 In Progress |
 | **FR-16** | WhatsApp & SMS dispatch notifications | Third-party webhook / backend | 📋 Planned |
-| **FR-23** | Product catalog CRUD management | `CatalogSection.tsx`, `ProductFormModal.tsx` | ✅ Completed |
+| **FR-23** | Product catalog CRUD, SKU/barcode, brand & fit specs | `CatalogSection.tsx`, `ProductFormModal.tsx` | 🚧 In Progress |
 | **FR-24** | Per-size variant inventory management | `SizeInventoryManager.tsx` | ✅ Completed |
-| **FR-25** | Executive analytics & revenue charts | `DashboardSection.tsx` | ✅ Completed |
-| **FR-26** | Storefront maintenance mode switch | `AdminPage.tsx`, `App.tsx` | 📋 Planned |
+| **FR-25** | Dashboard KPIs, AI Smart Insights & Analytics Suite | `DashboardSection.tsx`, `FinanceSection.tsx` | 🚧 In Progress |
+| **FR-26** | Storefront maintenance mode switch | `AdminHeader.tsx`, `AdminPage.tsx`, `App.tsx` | ✅ Completed |
 | **FR-27** | Direct image upload to Supabase bucket | `ImageUploadField.tsx` | ✅ Completed |
-| **FR-28** | Hero banner CMS management | `BannersSection.tsx`, `BannerFormModal.tsx` | ✅ Completed |
-| **FR-29** | Coupons & promotions CMS in Admin | `AdminPage.tsx` | 📋 Planned |
-| **FR-30** | Verified customer photo reviews | `productReviews.ts`, Supabase | 📋 Planned |
+| **FR-28** | Per-page Hero banner & Footer CMS management | `BannersSection.tsx`, `FooterSection.tsx` | ✅ Completed |
+| **FR-29** | Coupons, flash/BOGO offers & AI recommendations | `CouponsSection.tsx` | 🚧 In Progress |
+| **FR-30** | Customer review moderation & verified photo reviews | `ProductDetailPage.tsx`, Admin Reviews | 📋 Planned |
+| **FR-31** | Admin RBAC, Team Roles, Finance P&L & Security/2FA | `TeamSection.tsx`, `FinanceSection.tsx`, `SecuritySection.tsx` | ✅ Completed |
+| **FR-32** | Delivery charges, serviceable pincodes & COD fee (₹10) | `CartPage.tsx`, Admin Delivery | 📋 Planned |
+| **FR-33** | Customer directory & churn prediction | Admin Customers | 📋 Planned |
 | **FR-35** | "Craft Your Sole" 3D shoe visualizer | Future module | 📋 Planned |
 | **FR-38** | Rollup code-splitting & Web Vitals | `vite.config.ts`, `App.tsx` | ✅ Completed |

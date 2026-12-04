@@ -53,11 +53,11 @@ function StudioImagePlaceholder({ category }: { category: string }) {
         <path d="M26 62 Q 45 56 65 62" strokeWidth="1.8" strokeDasharray="3 2" />
       </svg>
 
-      {/* Clean 4:3 Placeholder Tag */}
+      {/* Clean 1:1 Placeholder Tag */}
       <div className="flex items-center gap-1.5 bg-white/80 backdrop-blur-xs px-3 py-1 rounded-full shadow-2xs border border-white/60">
         <span className="w-1.5 h-1.5 rounded-full bg-primary" />
         <span className="text-[10px] font-bold tracking-wider uppercase opacity-85">
-          Image Placeholder • 4:3
+          Image Placeholder • 1:1
         </span>
       </div>
     </div>
@@ -185,15 +185,18 @@ export function BestSellers() {
             <div
               key={product.id}
               onClick={() => navigate(`/products/${product.slug}`)}
-              className="group w-[300px] sm:w-[330px] md:w-[360px] lg:w-[380px] shrink-0 snap-start flex flex-col bg-white rounded-2xl md:rounded-3xl overflow-hidden border border-gray-100/90 hover:border-gray-200 shadow-xs hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 cursor-pointer relative select-none"
+              className="group w-[220px] sm:w-[250px] md:w-[280px] lg:w-[300px] shrink-0 snap-start flex flex-col bg-white rounded-2xl md:rounded-3xl overflow-hidden border border-gray-100/90 hover:border-gray-200 shadow-xs hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 cursor-pointer relative select-none"
             >
-              {/* Full-Bleed Product Visual Container (Zero Inner Padding) */}
-              <div className="relative aspect-[4/3] w-full overflow-hidden bg-neutral-100">
+              {/* 1:1 Product Visual Container (scales cleanly without cropping) */}
+              <div className="relative aspect-square w-full overflow-hidden bg-neutral-100">
                 {product.img ? (
                   <img
                     src={product.img}
                     alt={product.name}
-                    className="w-full h-full object-cover object-center group-hover:scale-106 transition-transform duration-700 ease-out"
+                    width={300}
+                    height={300}
+                    decoding="async"
+                    className="w-full h-full object-contain object-center transition-opacity duration-300"
                     loading="lazy"
                   />
                 ) : (

@@ -146,7 +146,7 @@ function ProductDetailModalInner({
                       : 'ring-1 ring-gray-200 opacity-60 hover:opacity-100'
                   }`}
                 >
-                  <img src={imgUrl} alt="" className="h-full w-full object-cover" />
+                  <img src={imgUrl} alt="" className="h-full w-full object-contain" />
                 </button>
               ))}
             </div>

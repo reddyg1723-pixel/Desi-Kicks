@@ -142,7 +142,7 @@ export function CatalogSection({
                         <img
                           src={prod.img}
                           alt={prod.name}
-                          className="w-11 h-11 rounded-xl object-cover border border-gray-200 shrink-0"
+                          className="w-11 h-11 rounded-xl object-contain bg-neutral-100 border border-gray-200 shrink-0"
                         />
                         <div>
                           <p className="font-semibold text-gray-900 leading-tight">{prod.name}</p>

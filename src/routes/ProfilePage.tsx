@@ -1059,7 +1059,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                               <img
                                 src={item.img}
                                 alt={item.productName}
-                                className="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-xl border border-gray-100 shrink-0"
+                                className="w-16 h-16 sm:w-20 sm:h-20 object-contain bg-neutral-100 rounded-xl border border-gray-100 shrink-0"
                               />
                               <div className="flex-1 min-w-0">
                                 <h4 className="font-bold text-gray-900 text-sm md:text-base truncate">
@@ -1176,7 +1176,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                         <img
                           src={item.img}
                           alt={item.name}
-                          className="w-24 h-24 object-cover rounded-xl border border-gray-100 shrink-0"
+                          className="w-24 h-24 object-contain bg-neutral-100 rounded-xl border border-gray-100 shrink-0"
                         />
                         <div className="flex-1 min-w-0 flex flex-col justify-between">
                           <div>

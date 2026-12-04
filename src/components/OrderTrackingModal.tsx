@@ -278,7 +278,7 @@ export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModa
                   <img
                     src={item.img}
                     alt={item.productName}
-                    className="w-12 h-12 object-cover rounded-lg border border-gray-200"
+                    className="w-12 h-12 object-contain bg-neutral-100 rounded-lg border border-gray-200"
                   />
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-gray-900 truncate">{item.productName}</p>
