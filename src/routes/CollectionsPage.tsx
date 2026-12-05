@@ -6,6 +6,8 @@ import {
   getAllSubcategories,
 } from '../constants/taxonomy';
 import { useProductCatalog } from '../context/ProductContext';
+import { useCategories } from '../context/CategoryContext';
+import type { NavSection } from '../types/category';
 import { ProductCard } from '../components/ProductCard';
 import { SeoHead } from '../components/SeoHead';
 import { Icon } from '../components/ui/Icon';
@@ -22,12 +24,15 @@ export function CollectionsPage() {
   const { slug } = useParams<{ slug?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const subcategoryParam = searchParams.get('subcategory');
+  const groupParam = searchParams.get('group');
   const { activeProducts } = useProductCatalog();
+  const { getSectionGroups, activeCategories } = useCategories();
 
   // Multi-Filter State synced with URL search params
   const selectedSubcategory = subcategoryParam || 'All';
   const setSelectedSubcategory = (subcat: string) => {
     const next = new URLSearchParams(searchParams);
+    next.delete('group');
     if (!subcat || subcat === 'All') {
       next.delete('subcategory');
     } else {
@@ -41,14 +46,26 @@ export function CollectionsPage() {
     ? COLLECTIONS_CONFIG.find((c) => c.slug === slug.toLowerCase())
     : undefined;
 
+  const isNavSection =
+    activeCollection?.slug === 'men' ||
+    activeCollection?.slug === 'women' ||
+    activeCollection?.slug === 'kids' ||
+    activeCollection?.slug === 'accessories';
+
   // Subcategories available for active collection or full catalog
   const availableSubcategories = useMemo(() => {
+    if (isNavSection && activeCollection) {
+      const groups = getSectionGroups(activeCollection.slug as NavSection, false);
+      const fromDb = groups.flatMap((g) => g.items.map((i) => i.name));
+      if (fromDb.length > 0) return fromDb;
+    }
     if (activeCollection) {
       const match = getSubcategoriesForCategory(activeCollection.name);
       if (match && match.length > 0) return match;
     }
-    return getAllSubcategories();
-  }, [activeCollection]);
+    const dynamicAll = activeCategories.map((c) => c.name);
+    return Array.from(new Set([...dynamicAll, ...getAllSubcategories()]));
+  }, [activeCollection, isNavSection, getSectionGroups, activeCategories]);
 
   const baseProducts = useMemo(() => {
     const catalog = activeProducts.length > 0 ? activeProducts : FALLBACK_BEST_SELLERS;
@@ -65,6 +82,24 @@ export function CollectionsPage() {
   const displayProducts = useMemo(() => {
     let result = baseProducts;
 
+    // Filter: Group (e.g. ?group=Slippers from Navbar column heading)
+    if (groupParam && selectedSubcategory === 'All') {
+      const sectionSlug = isNavSection && activeCollection ? (activeCollection.slug as NavSection) : null;
+      const matchingSubcats = new Set(
+        activeCategories
+          .filter(
+            (c) =>
+              c.groupName.toLowerCase() === groupParam.toLowerCase() &&
+              (!sectionSlug || c.section === sectionSlug)
+          )
+          .map((c) => c.name.toLowerCase())
+      );
+      result = result.filter((p) => {
+        const sub = p.subcategory?.toLowerCase() || '';
+        return sub === groupParam.toLowerCase() || matchingSubcats.has(sub);
+      });
+    }
+
     // Filter: Subcategory
     if (selectedSubcategory !== 'All') {
       result = result.filter(
@@ -79,7 +114,7 @@ export function CollectionsPage() {
       if (sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
       return 0;
     });
-  }, [baseProducts, selectedSubcategory, sortBy]);
+  }, [baseProducts, selectedSubcategory, groupParam, isNavSection, activeCollection, activeCategories, sortBy]);
 
   const resetFilters = () => {
     setSelectedSubcategory('All');
@@ -282,7 +317,7 @@ export function CollectionsPage() {
               <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
                 {selectedSubcategory !== 'All' ? 'Coming soon' : 'Nothing here yet'}
               </p>
-              <h3 className="mt-2 font-anton text-2xl sm:text-3xl uppercase tracking-wide text-gray-900">
+              <h3 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">
                 {selectedSubcategory !== 'All'
                   ? `${selectedSubcategory} are being crafted`
                   : 'New styles are on the way'}
@@ -342,25 +377,27 @@ export function CollectionsPage() {
           <div>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
               <div className="flex items-center gap-3">
-                <h2 className="font-anton text-xl md:text-2xl uppercase tracking-wide text-gray-900">
+                <h2 className="text-xl md:text-2xl font-bold tracking-tight text-gray-900">
                   {activeCollection?.slug === 'men'
                     ? selectedSubcategory !== 'All'
                       ? selectedSubcategory
-                      : "All Men's Footwear"
+                      : groupParam || "All Men's Footwear"
                     : activeCollection?.slug === 'women'
                     ? selectedSubcategory !== 'All'
                       ? selectedSubcategory
-                      : "All Women's Footwear"
+                      : groupParam || "All Women's Footwear"
                     : activeCollection?.slug === 'kids'
                     ? selectedSubcategory !== 'All'
                       ? selectedSubcategory
-                      : "All Kids' Footwear"
+                      : groupParam || "All Kids' Footwear"
                     : activeCollection
-                    ? activeCollection.name
+                    ? selectedSubcategory !== 'All'
+                      ? selectedSubcategory
+                      : groupParam || activeCollection.name
                     : 'All Footwear'}{' '}
                   ({displayProducts.length} Styles)
                 </h2>
-                {selectedSubcategory !== 'All' && (
+                {(selectedSubcategory !== 'All' || groupParam) && (
                   <button
                     onClick={() => setSelectedSubcategory('All')}
                     className="text-xs font-bold text-primary hover:underline cursor-pointer"

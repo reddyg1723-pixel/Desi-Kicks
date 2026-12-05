@@ -601,6 +601,7 @@ export function SecuritySection({ showToast, canManage = true }: SecuritySection
                 <option value="BANNER_UPDATE">Banner Updates</option>
                 <option value="FOOTER_UPDATE">Footer Updates</option>
                 <option value="FAQ_MUTATION">FAQ Updates</option>
+                <option value="CATEGORY_MUTATION">Category Updates</option>
                 <option value="SECURITY_SETTINGS">Security Settings</option>
                 <option value="AUTH_EVENT">Auth &amp; Login Events</option>
                 <option value="SYSTEM_CONFIG">System Config</option>
@@ -666,6 +667,7 @@ export function SecuritySection({ showToast, canManage = true }: SecuritySection
                         BANNER_UPDATE: 'bg-amber-50 text-amber-800 border-amber-200',
                         FOOTER_UPDATE: 'bg-sky-50 text-sky-800 border-sky-200',
                         FAQ_MUTATION: 'bg-teal-50 text-teal-800 border-teal-200',
+                        CATEGORY_MUTATION: 'bg-violet-50 text-violet-800 border-violet-200',
                         SECURITY_SETTINGS: 'bg-rose-50 text-rose-800 border-rose-200',
                         AUTH_EVENT: 'bg-indigo-50 text-indigo-800 border-indigo-200',
                         SYSTEM_CONFIG: 'bg-gray-100 text-gray-800 border-gray-200',

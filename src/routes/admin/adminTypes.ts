@@ -4,6 +4,7 @@ import type { IconName } from '../../components/ui/Icon';
 export type AdminSection =
   | 'dashboard'
   | 'catalog'
+  | 'categories'
   | 'orders'
   | 'delivery'
   | 'returns'

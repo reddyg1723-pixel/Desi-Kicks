@@ -1,9 +1,11 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useMemo } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Icon } from './ui/Icon';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useAuth } from '../context/AuthContext';
+import { useCategories } from '../context/CategoryContext';
+import { NAV_SECTIONS } from '../types/category';
 import craftYourSoleLogo from '../assets/craftyoursole_logo.svg';
 
 interface MegaMenuSubLink {
@@ -13,6 +15,7 @@ interface MegaMenuSubLink {
 
 interface MegaMenuColumn {
   heading: string;
+  headingPath?: string;
   links: MegaMenuSubLink[];
 }
 
@@ -22,171 +25,73 @@ interface NavLinkItem {
   columns: MegaMenuColumn[];
 }
 
-const NAV_LINKS: NavLinkItem[] = [
-  {
-    name: 'Men',
-    path: '/collections/men',
-    columns: [
-      {
-        heading: 'Shoes',
-        links: [
-          { label: 'Loafers & Slip-Ons', path: '/collections/men?subcategory=Loafers+%26+Slip-Ons' },
-          { label: 'Formal Oxfords & Derbies', path: '/collections/men?subcategory=Formal+Oxfords+%26+Derbies' },
-          { label: 'Casual Sneakers', path: '/collections/men?subcategory=Casual+Sneakers' },
-          { label: 'Boots & Chelsea', path: '/collections/men?subcategory=Boots+%26+Chelsea' },
-        ],
-      },
-      {
-        heading: 'Ethnic & Sandals',
-        links: [
-          { label: 'Ethnic Mojaris', path: '/collections/men?subcategory=Ethnic+Mojaris' },
-          { label: 'Comfort Chappals & Sandals', path: '/collections/men?subcategory=Comfort+Chappals+%26+Sandals' },
-          { label: 'Festive & Ethnic', path: '/collections/festive-ethnic' },
-        ],
-      },
-      {
-        heading: 'Shop By Occasion',
-        links: [
-          { label: 'Work & Formal', path: '/collections/work-formal' },
-          { label: 'Daily Comfort', path: '/collections/daily-comfort' },
-          { label: 'Gym & Sports', path: '/collections/gym-sports' },
-          { label: 'Size & Fit Guide', path: '/size-guide' },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'Women',
-    path: '/collections/women',
-    columns: [
-      {
-        heading: 'Heels & Ethnic',
-        links: [
-          { label: 'Block Heels & Wedges', path: '/collections/women?subcategory=Block+Heels+%26+Wedges' },
-          { label: 'Embroidered Juttis', path: '/collections/women?subcategory=Embroidered+Juttis' },
-          { label: 'Flats & Mules', path: '/collections/women?subcategory=Flats+%26+Mules' },
-        ],
-      },
-      {
-        heading: 'Sneakers & Slides',
-        links: [
-          { label: 'Casual Sneakers', path: '/collections/women?subcategory=Casual+Sneakers' },
-          { label: 'Comfort Slides', path: '/collections/women?subcategory=Comfort+Slides' },
-          { label: 'Daily Comfort', path: '/collections/daily-comfort' },
-        ],
-      },
-      {
-        heading: 'New & Trending',
-        links: [
-          { label: 'Festive & Ethnic', path: '/collections/festive-ethnic' },
-          { label: 'Work & Formal', path: '/collections/work-formal' },
-          { label: 'Gym & Sports', path: '/collections/gym-sports' },
-          { label: 'Size & Fit Guide', path: '/size-guide' },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'Kids',
-    path: '/collections/kids',
-    columns: [
-      {
-        heading: 'Everyday & School',
-        links: [
-          { label: 'Casual Sneakers', path: '/collections/kids?subcategory=Casual+Sneakers' },
-          { label: 'School & Sports Shoes', path: '/collections/kids?subcategory=School+%26+Sports+Shoes' },
-        ],
-      },
-      {
-        heading: 'Sandals & Festive',
-        links: [
-          { label: 'Comfort Sandals & Chappals', path: '/collections/kids?subcategory=Comfort+Sandals+%26+Chappals' },
-          { label: 'Ethnic & Festive Shoes', path: '/collections/kids?subcategory=Ethnic+%26+Festive+Shoes' },
-        ],
-      },
-      {
-        heading: 'Helpful Guides',
-        links: [
-          { label: 'Size & Fit Guide', path: '/size-guide' },
-          { label: '36-Hour Size Exchange', path: '/returns-exchange' },
-          { label: 'All Collections', path: '/collections' },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'Accessories',
-    path: '/collections/accessories',
-    columns: [
-      {
-        heading: 'Shoe Care',
-        links: [
-          { label: 'Shoe Polish & Creams', path: '/collections/accessories?subcategory=Shoe+Polish+%26+Creams' },
-          { label: 'Brushes & Buffers', path: '/collections/accessories?subcategory=Brushes+%26+Buffers' },
-          { label: 'Water & Stain Sprays', path: '/collections/accessories?subcategory=Water+%26+Stain+Sprays' },
-        ],
-      },
-      {
-        heading: 'Fit & Longevity',
-        links: [
-          { label: 'Shoe Trees & Shapers', path: '/collections/accessories?subcategory=Shoe+Trees+%26+Shapers' },
-          { label: 'Insoles & Laces', path: '/collections/accessories?subcategory=Insoles+%26+Laces' },
-        ],
-      },
-      {
-        heading: 'Craft & Heritage',
-        links: [
-          { label: 'Authenticity Verification', path: '/authenticity' },
-          { label: 'Our Story & Craft', path: '/about' },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'All Collections',
-    path: '/collections',
-    columns: [
-      {
-        heading: 'Shop By Gender',
-        links: [
-          { label: "Men's Footwear", path: '/collections/men' },
-          { label: "Women's Footwear", path: '/collections/women' },
-          { label: "Kids' Footwear", path: '/collections/kids' },
-          { label: 'Accessories & Care', path: '/collections/accessories' },
-        ],
-      },
-      {
-        heading: 'Shop By Occasion',
-        links: [
-          { label: 'Festive & Ethnic', path: '/collections/festive-ethnic' },
-          { label: 'Daily Comfort', path: '/collections/daily-comfort' },
-          { label: 'Work & Formal', path: '/collections/work-formal' },
-          { label: 'Gym & Sports', path: '/collections/gym-sports' },
-        ],
-      },
-      {
-        heading: 'Customer Care',
-        links: [
-          { label: 'Size & Fit Guide', path: '/size-guide' },
-          { label: 'Shipping Policy', path: '/shipping-policy' },
-          { label: '36-Hour Size Exchange', path: '/returns-exchange' },
-          { label: 'About CraftYourSole', path: '/about' },
-        ],
-      },
-    ],
-  },
-];
+const STATIC_ALL_COLLECTIONS_ITEM: NavLinkItem = {
+  name: 'All Collections',
+  path: '/collections',
+  columns: [
+    {
+      heading: 'Shop By Gender',
+      links: [
+        { label: "Men's Footwear", path: '/collections/men' },
+        { label: "Women's Footwear", path: '/collections/women' },
+        { label: "Kids' Footwear", path: '/collections/kids' },
+        { label: 'Other Products & Accessories', path: '/collections/accessories' },
+      ],
+    },
+    {
+      heading: 'Shop By Occasion',
+      links: [
+        { label: 'Festive & Ethnic', path: '/collections/festive-ethnic' },
+        { label: 'Daily Comfort', path: '/collections/daily-comfort' },
+        { label: 'Work & Formal', path: '/collections/work-formal' },
+        { label: 'Gym & Sports', path: '/collections/gym-sports' },
+      ],
+    },
+    {
+      heading: 'Customer Care',
+      links: [
+        { label: 'Size & Fit Guide', path: '/size-guide' },
+        { label: 'FAQs', path: '/faqs' },
+        { label: 'Shipping Policy', path: '/shipping-policy' },
+        { label: '36-Hour Size Exchange', path: '/returns-exchange' },
+        { label: 'About CraftYourSole', path: '/about' },
+      ],
+    },
+  ],
+};
 
 export function Navbar() {
   const { totalItemsCount } = useCart();
   const { wishlistCount } = useWishlist();
   const { currentUser } = useAuth();
+  const { getSectionGroups } = useCategories();
   const navigate = useNavigate();
   const { pathname, search, hash } = useLocation();
 
+  const navLinks: NavLinkItem[] = useMemo(() => {
+    const dynamicSections: NavLinkItem[] = NAV_SECTIONS.map((meta) => {
+      const groups = getSectionGroups(meta.id, false);
+      const columns: MegaMenuColumn[] = groups.map((group) => ({
+        heading: group.groupName,
+        headingPath: `${meta.collectionPath}?group=${encodeURIComponent(group.groupName)}`,
+        links: group.items.map((item) => ({
+          label: item.name,
+          path: `${meta.collectionPath}?subcategory=${encodeURIComponent(item.name)}`,
+        })),
+      }));
+
+      return {
+        name: meta.navLabel,
+        path: meta.collectionPath,
+        columns,
+      };
+    });
+    return [...dynamicSections, STATIC_ALL_COLLECTIONS_ITEM];
+  }, [getSectionGroups]);
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [hoveredMenu, setHoveredMenu] = useState<string | null>(null);
-  const [lastMenu, setLastMenu] = useState<string>(NAV_LINKS[0].name);
+  const [lastMenu, setLastMenu] = useState<string>('Men');
   const [animKey, setAnimKey] = useState(0);
   const closeTimerRef = useRef<number | null>(null);
 
@@ -195,7 +100,7 @@ export function Navbar() {
 
   const isMegaOpen = hoveredMenu !== null;
   const displayedMegaMenu =
-    NAV_LINKS.find((item) => item.name === (hoveredMenu ?? lastMenu)) || NAV_LINKS[0];
+    navLinks.find((item) => item.name === (hoveredMenu ?? lastMenu)) || navLinks[0];
 
   const clearCloseTimer = () => {
     if (closeTimerRef.current !== null) {
@@ -278,7 +183,7 @@ export function Navbar() {
           aria-label="Main Navigation"
           className="hidden md:flex items-center justify-center gap-3 lg:gap-5 xl:gap-6 text-sm font-semibold tracking-wide"
         >
-          {NAV_LINKS.map((link) => {
+          {navLinks.map((link) => {
             const isActive = link.path.startsWith('/#')
               ? pathname === '/' && hash === link.path.replace('/', '')
               : pathname === link.path;
@@ -473,12 +378,22 @@ export function Navbar() {
               className="flex flex-wrap gap-x-16 lg:gap-x-24 xl:gap-x-28 gap-y-6"
             >
               {displayedMegaMenu.columns.map((column, colIdx) => (
-                <div key={column.heading} className="min-w-[160px]">
+                <div key={column.heading} className="min-w-[155px]">
                   <h3
                     style={{ animationDelay: `${colIdx * 90}ms` }}
                     className="text-sm font-bold text-white tracking-wide mb-3.5 animate-mega-text"
                   >
-                    {column.heading}
+                    {column.headingPath ? (
+                      <Link
+                        to={column.headingPath}
+                        onClick={closeMegaMenu}
+                        className="hover:underline underline-offset-4 cursor-pointer"
+                      >
+                        {column.heading}
+                      </Link>
+                    ) : (
+                      column.heading
+                    )}
                   </h3>
                   <ul className="space-y-2.5">
                     {column.links.map((item, linkIdx) => (
@@ -534,7 +449,7 @@ export function Navbar() {
             <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider px-3 pb-1">
               Collections &amp; Categories
             </p>
-            {NAV_LINKS.map((link) => {
+            {navLinks.map((link) => {
               const isActive = link.path.startsWith('/#')
                 ? pathname === '/' && hash === link.path.replace('/', '')
                 : pathname === link.path;

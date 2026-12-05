@@ -134,7 +134,7 @@ export const COLLECTIONS_CONFIG: CollectionMeta[] = [
       'Shop handcrafted shoe care essentials: beeswax leather polish, horsehair brushes, hydrophobic sneaker protect sprays, and cedar shoe trees with free delivery.',
     countLabel: 'Handcrafted Shoe Care',
     img: 'https://images.unsplash.com/photo-1582845512747-e42001c95638?q=80&w=800&auto=format&fit=crop',
-    categoryKeywords: ['accessory', 'accessories', 'polish', 'brush', 'cream', 'spray', 'tree', 'cleaner', 'care', 'laces', 'insole'],
+    categoryKeywords: ['accessory', 'accessories', 'other products', 'socks', 'sock', 'belts', 'belt', 'bags', 'bag', 'polish', 'brush', 'cream', 'spray', 'tree', 'cleaner', 'care', 'cleaning', 'laces', 'insole', 'sports equipment'],
     roadmapNote:
       'Travel shoe care roll-packs, brass shoe horns, and organic dubbin waxes are currently under development.',
   },

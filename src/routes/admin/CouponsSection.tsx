@@ -1,13 +1,18 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Icon } from '../../components/ui/Icon';
 import {
   getAllCouponsFromSupabase,
   createCouponInSupabase,
   toggleCouponStatusInSupabase,
   deleteCouponInSupabase,
+  adminListRewardTransactionsFromSupabase,
+  adminAdjustCustomerRewardsInSupabase,
   isSupabaseConfigured,
   type AdminCoupon,
 } from '../../lib/supabase';
+import type { RewardTransaction } from '../../types/rewards';
+import { logAdminActivity } from '../../lib/securityService';
+import { useAdminAccess } from './AdminAccessContext';
 import { inputCls } from './adminTypes';
 
 interface CouponsSectionProps {
@@ -23,11 +28,75 @@ const DEFAULT_COUPONS: AdminCoupon[] = [
 ];
 
 export function CouponsSection({ showToast }: CouponsSectionProps) {
+  const access = useAdminAccess();
+  const [subTab, setSubTab] = useState<'coupons' | 'rewards'>('coupons');
   const [coupons, setCoupons] = useState<AdminCoupon[]>(DEFAULT_COUPONS);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Inactive'>('All');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [loading, setLoading] = useState(isSupabaseConfigured);
+
+  // SoleCoins Rewards Ledger State
+  const [rewardTx, setRewardTx] = useState<RewardTransaction[]>([]);
+  const [rewardsTableReady, setRewardsTableReady] = useState<boolean | null>(
+    isSupabaseConfigured ? null : true
+  );
+  const [rewardsLoading, setRewardsLoading] = useState(false);
+  const [adjEmail, setAdjEmail] = useState('');
+  const [adjPhone, setAdjPhone] = useState('');
+  const [adjCoins, setAdjCoins] = useState<number>(100);
+  const [adjReason, setAdjReason] = useState('Customer goodwill bonus');
+  const [isAdjusting, setIsAdjusting] = useState(false);
+
+  const refreshRewards = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+    setRewardsLoading(true);
+    const res = await adminListRewardTransactionsFromSupabase();
+    setRewardsTableReady(res.tableReady);
+    if (res.tableReady) setRewardTx(res.items);
+    setRewardsLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (subTab === 'rewards' && isSupabaseConfigured) {
+      void Promise.resolve().then(refreshRewards);
+    }
+  }, [subTab, refreshRewards]);
+
+  const handleAdjustCoins = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adjEmail.trim() && !adjPhone.trim()) {
+      showToast('Enter a customer email or 10-digit phone number.');
+      return;
+    }
+    if (!adjCoins || adjCoins === 0) {
+      showToast('Enter a non-zero coin amount.');
+      return;
+    }
+    setIsAdjusting(true);
+    const res = await adminAdjustCustomerRewardsInSupabase({
+      email: adjEmail.trim() || undefined,
+      phone: adjPhone.trim() || undefined,
+      coins: adjCoins,
+      description: adjReason.trim() || 'Admin adjustment',
+    });
+    setIsAdjusting(false);
+    if (!res.transaction) {
+      showToast(res.error || 'Could not adjust SoleCoins.');
+      return;
+    }
+    setRewardTx((prev) => [res.transaction!, ...prev]);
+    logAdminActivity({
+      actorEmail: access.member.email,
+      actionType: 'COUPON_MUTATION',
+      entityType: 'coupon',
+      entityId: adjEmail.trim() || adjPhone.trim(),
+      actionSummary: `Adjusted SoleCoins by ${adjCoins > 0 ? `+${adjCoins}` : adjCoins} for ${adjEmail.trim() || adjPhone.trim()} (${adjReason})`,
+    });
+    setAdjEmail('');
+    setAdjPhone('');
+    showToast(`SoleCoins adjusted (${adjCoins > 0 ? `+${adjCoins}` : adjCoins} coins).`);
+  };
 
   // Form State
   const [formCode, setFormCode] = useState('');
@@ -141,6 +210,182 @@ export function CouponsSection({ showToast }: CouponsSectionProps) {
 
   return (
     <div className="space-y-6 max-w-6xl">
+      {/* Sub-tab Switcher */}
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-xs p-2 inline-flex gap-1.5">
+        <button
+          type="button"
+          onClick={() => setSubTab('coupons')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+            subTab === 'coupons'
+              ? 'bg-primary text-white shadow-xs'
+              : 'text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          Promo Coupons
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('rewards')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+            subTab === 'rewards'
+              ? 'bg-primary text-white shadow-xs'
+              : 'text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          SoleCoins Rewards Ledger
+        </button>
+      </div>
+
+      {subTab === 'rewards' ? (
+        <div className="space-y-6">
+          {rewardsTableReady === false && isSupabaseConfigured && (
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-xs text-red-800 space-y-1">
+              <p className="font-bold text-red-900">
+                Database setup needed: `reward_transactions` ledger not installed
+              </p>
+              <p>
+                Run{' '}
+                <code className="font-mono bg-white/80 px-1.5 py-0.5 rounded">
+                  supabase/migrations/20261205_03_rewards_ledger.sql
+                </code>{' '}
+                in your Supabase Dashboard → SQL Editor to enable live SoleCoins tracking and redemption.
+              </p>
+            </div>
+          )}
+
+          {/* Grant / Adjust SoleCoins Form */}
+          <form
+            onSubmit={handleAdjustCoins}
+            className="bg-white rounded-2xl border border-gray-200 shadow-xs p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-gray-900">Credit or Adjust Customer SoleCoins</h3>
+                <p className="text-xs text-gray-500">
+                  Issue goodwill bonus coins or deduct coins (use negative number) for a customer account.
+                </p>
+              </div>
+              <span className="text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full">
+                Auto-rate: 5% Back (1 Coin = ₹1)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <input
+                type="email"
+                value={adjEmail}
+                onChange={(e) => setAdjEmail(e.target.value)}
+                placeholder="Customer email"
+                className={inputCls}
+              />
+              <input
+                type="tel"
+                value={adjPhone}
+                onChange={(e) => setAdjPhone(e.target.value)}
+                placeholder="Or 10-digit phone"
+                className={inputCls}
+              />
+              <input
+                type="number"
+                required
+                value={adjCoins}
+                onChange={(e) => setAdjCoins(Number(e.target.value))}
+                placeholder="Coins (+/-)"
+                className={inputCls + ' font-bold'}
+              />
+              <input
+                type="text"
+                required
+                value={adjReason}
+                onChange={(e) => setAdjReason(e.target.value)}
+                placeholder="Reason / note"
+                className={inputCls}
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={isAdjusting || (isSupabaseConfigured && rewardsTableReady === false)}
+                className="px-5 py-2 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                {isAdjusting ? 'Saving...' : 'Apply Coin Adjustment'}
+              </button>
+            </div>
+          </form>
+
+          {/* Ledger Table */}
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-gray-900">Recent SoleCoins Ledger Activity</h3>
+              <button
+                type="button"
+                onClick={() => void refreshRewards()}
+                className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+              >
+                Refresh
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 uppercase font-semibold">
+                  <tr>
+                    <th className="py-3 px-4">Date</th>
+                    <th className="py-3 px-4">Customer</th>
+                    <th className="py-3 px-4">Type</th>
+                    <th className="py-3 px-4">Order</th>
+                    <th className="py-3 px-4">Description</th>
+                    <th className="py-3 px-4 text-right">Coins</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {rewardsLoading ? (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-gray-400">
+                        Loading rewards ledger...
+                      </td>
+                    </tr>
+                  ) : rewardTx.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-gray-400">
+                        No SoleCoins transactions recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    rewardTx.map((tx) => (
+                      <tr key={tx.id} className="hover:bg-gray-50/70">
+                        <td className="py-3 px-4 text-gray-500 whitespace-nowrap">
+                          {new Date(tx.createdAt).toLocaleDateString('en-IN')}
+                        </td>
+                        <td className="py-3 px-4 text-gray-800">
+                          {tx.customerEmail || tx.customerPhone || '—'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700">
+                            {tx.type}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-gray-600">
+                          {tx.orderNumber ? `#${tx.orderNumber}` : '—'}
+                        </td>
+                        <td className="py-3 px-4 text-gray-700">{tx.description}</td>
+                        <td
+                          className={`py-3 px-4 text-right font-bold whitespace-nowrap ${
+                            tx.coins > 0 ? 'text-emerald-700' : 'text-rose-700'
+                          }`}
+                        >
+                          {tx.coins > 0 ? `+${tx.coins}` : tx.coins}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
+      <>
       {/* Action Bar */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-xs p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
@@ -372,6 +617,8 @@ export function CouponsSection({ showToast }: CouponsSectionProps) {
             </form>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

@@ -265,6 +265,17 @@ export function OrdersSection({
                       AWB: {ord.awbCode}
                     </span>
                   )}
+
+                  {(ord.coinsDiscount ?? 0) > 0 && (
+                    <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded">
+                      Coins Redeemed: −₹{ord.coinsDiscount}
+                    </span>
+                  )}
+                  {(ord.coinsEarned ?? 0) > 0 && (
+                    <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded">
+                      +{ord.coinsEarned} SoleCoins
+                    </span>
+                  )}
                 </div>
 
                 {/* Customer & Shipping Summary */}

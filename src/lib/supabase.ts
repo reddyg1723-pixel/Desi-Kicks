@@ -4,6 +4,8 @@ import type { Product, NewProductInput, ProductGender } from '../types/product';
 import type { HeroSlide } from '../context/HeroContext';
 import type { FooterContent } from '../types/footer';
 import type { FaqItem, NewFaqInput } from '../types/faq';
+import type { NavSection, NewCategoryInput, StoreCategoryItem } from '../types/category';
+import type { CustomerRewardsSummary, RewardTransaction } from '../types/rewards';
 import { sanitizeDeliverySettings, type DeliverySettings } from '../types/delivery';
 
 export interface AdminCoupon {
@@ -557,30 +559,44 @@ export async function deductVariantStockInSupabase(
 export async function saveOrderToSupabase(order: Order): Promise<boolean> {
   if (!supabase) return false;
   try {
+    const basePayload = {
+      order_number: order.orderNumber,
+      customer_name: order.customerName,
+      customer_email: order.customerEmail,
+      customer_phone: order.customerPhone,
+      shipping_address: order.shippingAddress,
+      items: order.items,
+      subtotal: order.subtotal,
+      discount: order.discount,
+      shipping_fee: order.shippingFee,
+      total_amount: order.totalAmount,
+      payment_method: order.paymentMethod,
+      payment_status: order.paymentStatus,
+      order_status: order.orderStatus,
+      estimated_delivery: order.estimatedDelivery,
+    };
+
     const { error } = await supabase.from('orders').insert([
       {
-        order_number: order.orderNumber,
-        customer_name: order.customerName,
-        customer_email: order.customerEmail,
-        customer_phone: order.customerPhone,
-        shipping_address: order.shippingAddress,
-        items: order.items,
-        subtotal: order.subtotal,
-        discount: order.discount,
-        shipping_fee: order.shippingFee,
-        total_amount: order.totalAmount,
-        payment_method: order.paymentMethod,
-        payment_status: order.paymentStatus,
-        order_status: order.orderStatus,
-        estimated_delivery: order.estimatedDelivery,
+        ...basePayload,
+        coins_redeemed: order.coinsRedeemed ?? 0,
+        coins_discount: order.coinsDiscount ?? 0,
+        coins_earned: order.coinsEarned ?? 0,
       },
     ]);
 
-    if (error) {
-      console.warn('[Supabase] Save order error:', error.message);
+    if (!error) return true;
+
+    // Fallback when 20261205_03_rewards_ledger.sql columns are not installed yet
+    if (/coins_redeemed|coins_discount|coins_earned/i.test(error.message || '') && (order.coinsRedeemed ?? 0) === 0) {
+      const { error: fallbackError } = await supabase.from('orders').insert([basePayload]);
+      if (!fallbackError) return true;
+      console.warn('[Supabase] Save order fallback error:', fallbackError.message);
       return false;
     }
-    return true;
+
+    console.warn('[Supabase] Save order error:', error.message);
+    return false;
   } catch (err) {
     console.warn('[Supabase] saveOrder exception:', err);
     return false;
@@ -796,6 +812,9 @@ function mapRowToOrder(row: Record<string, unknown>): Order {
     subtotal: Number(row.subtotal),
     discount: Number(row.discount || 0),
     shippingFee: Number(row.shipping_fee || 0),
+    coinsRedeemed: row.coins_redeemed !== undefined ? Number(row.coins_redeemed || 0) : undefined,
+    coinsDiscount: row.coins_discount !== undefined ? Number(row.coins_discount || 0) : undefined,
+    coinsEarned: row.coins_earned !== undefined ? Number(row.coins_earned || 0) : undefined,
     totalAmount: Number(row.total_amount),
     paymentMethod: (row.payment_method as Order['paymentMethod']) || 'UPI',
     paymentStatus: (row.payment_status as Order['paymentStatus']) || 'PENDING',
@@ -1530,5 +1549,293 @@ export async function deleteFaqFromSupabase(
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Unable to delete FAQ.' };
+  }
+}
+
+// ─── CATEGORIES & SUBCATEGORIES ─────────────────────────────────────────────
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapCategoryRow(row: any): StoreCategoryItem {
+  const section =
+    row.section === 'women' || row.section === 'kids' || row.section === 'accessories'
+      ? (row.section as NavSection)
+      : 'men';
+  return {
+    id: String(row.id),
+    section,
+    groupName: String(row.group_name || ''),
+    name: String(row.name || ''),
+    groupOrder: Number(row.group_order ?? 1),
+    displayOrder: Number(row.display_order ?? 1),
+    isActive: row.is_active !== false,
+    createdAt: String(row.created_at || new Date().toISOString()),
+    updatedAt: String(row.updated_at || row.created_at || new Date().toISOString()),
+  };
+}
+
+function isMissingTableError(
+  error: { code?: string; message?: string } | null,
+  tableName: string
+): boolean {
+  if (!error) return false;
+  if (error.code === '42P01' || error.code === 'PGRST205') return true;
+  return new RegExp(`relation .*${tableName}.* does not exist|could not find the table`, 'i').test(
+    error.message || ''
+  );
+}
+
+/**
+ * Fetch storefront navigation categories & subcategories from Supabase `categories` table.
+ */
+export async function getCategoriesFromSupabase(
+  includeInactive = false
+): Promise<{ items: StoreCategoryItem[]; tableReady: boolean; error?: string }> {
+  if (!supabase) {
+    return { items: [], tableReady: false, error: 'Supabase client is not configured.' };
+  }
+  try {
+    let query = supabase
+      .from('categories')
+      .select('*')
+      .order('section', { ascending: true })
+      .order('group_order', { ascending: true })
+      .order('display_order', { ascending: true })
+      .order('created_at', { ascending: true });
+
+    if (!includeInactive) {
+      query = query.eq('is_active', true);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      if (isMissingTableError(error, 'categories')) {
+        return { items: [], tableReady: false, error: error.message };
+      }
+      return { items: [], tableReady: true, error: error.message };
+    }
+    return { items: (data || []).map(mapCategoryRow), tableReady: true };
+  } catch (err) {
+    return {
+      items: [],
+      tableReady: true,
+      error: err instanceof Error ? err.message : 'Failed to load categories',
+    };
+  }
+}
+
+/**
+ * Create a new category / subcategory entry in Supabase.
+ */
+export async function createCategoryInSupabase(
+  input: NewCategoryInput
+): Promise<{ item: StoreCategoryItem | null; error?: string }> {
+  if (!supabase) return { item: null, error: 'Supabase is not configured.' };
+  try {
+    const { data, error } = await supabase
+      .from('categories')
+      .insert({
+        section: input.section,
+        group_name: input.groupName.trim(),
+        name: input.name.trim(),
+        group_order: input.groupOrder ?? 1,
+        display_order: input.displayOrder ?? 1,
+        is_active: input.isActive ?? true,
+      })
+      .select()
+      .single();
+
+    if (error || !data) {
+      return { item: null, error: error?.message || 'Unable to create category.' };
+    }
+    return { item: mapCategoryRow(data) };
+  } catch (err) {
+    return {
+      item: null,
+      error: err instanceof Error ? err.message : 'Unable to create category.',
+    };
+  }
+}
+
+/**
+ * Update a category / subcategory entry in Supabase.
+ */
+export async function updateCategoryInSupabase(
+  id: string,
+  updates: Partial<NewCategoryInput>
+): Promise<{ item: StoreCategoryItem | null; error?: string }> {
+  if (!supabase) return { item: null, error: 'Supabase is not configured.' };
+  try {
+    const payload: Record<string, unknown> = {};
+    if (updates.section !== undefined) payload.section = updates.section;
+    if (updates.groupName !== undefined) payload.group_name = updates.groupName.trim();
+    if (updates.name !== undefined) payload.name = updates.name.trim();
+    if (updates.groupOrder !== undefined) payload.group_order = updates.groupOrder;
+    if (updates.displayOrder !== undefined) payload.display_order = updates.displayOrder;
+    if (updates.isActive !== undefined) payload.is_active = updates.isActive;
+
+    const { data, error } = await supabase
+      .from('categories')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error || !data) {
+      return { item: null, error: error?.message || 'Unable to update category.' };
+    }
+    return { item: mapCategoryRow(data) };
+  } catch (err) {
+    return {
+      item: null,
+      error: err instanceof Error ? err.message : 'Unable to update category.',
+    };
+  }
+}
+
+/**
+ * Delete a category / subcategory entry from Supabase.
+ */
+export async function deleteCategoryFromSupabase(
+  id: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  try {
+    const { error } = await supabase.from('categories').delete().eq('id', id);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to delete category.',
+    };
+  }
+}
+
+// ─── SOLECOINS REWARDS LEDGER ────────────────────────────────────────────────
+
+const EMPTY_REWARDS: CustomerRewardsSummary = {
+  balance: 0,
+  pendingCoins: 0,
+  lifetimeEarned: 0,
+  lifetimeRedeemed: 0,
+  transactions: [],
+  tableReady: false,
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapRewardTxRow(row: any): RewardTransaction {
+  return {
+    id: String(row.id),
+    customerEmail: row.customer_email ?? row.customerEmail ?? null,
+    customerPhone: row.customer_phone ?? row.customerPhone ?? null,
+    orderNumber: row.order_number ?? row.orderNumber ?? null,
+    type: row.type,
+    coins: Number(row.coins || 0),
+    description: String(row.description || ''),
+    createdBy: row.created_by ?? row.createdBy ?? null,
+    createdAt: String(row.created_at ?? row.createdAt ?? new Date().toISOString()),
+  };
+}
+
+/**
+ * Fetch live SoleCoins balance, pending coins, and transaction ledger for a customer.
+ */
+export async function getCustomerRewardsFromSupabase(contact: {
+  email?: string | null;
+  phone?: string | null;
+}): Promise<CustomerRewardsSummary> {
+  const email = contact.email?.trim() || null;
+  const phone = contact.phone?.trim() || null;
+  if (!supabase || (!email && !phone)) return EMPTY_REWARDS;
+
+  try {
+    const { data, error } = await supabase.rpc('get_customer_rewards', {
+      p_email: email,
+      p_phone: phone,
+    });
+
+    if (error) {
+      if (isMissingFunction(error) || isMissingTableError(error, 'reward_transactions')) {
+        return { ...EMPTY_REWARDS, tableReady: false };
+      }
+      console.warn('[Supabase] get_customer_rewards error:', error.message);
+      return { ...EMPTY_REWARDS, tableReady: true };
+    }
+
+    const payload = (data || {}) as Record<string, unknown>;
+    const rawTx = Array.isArray(payload.transactions) ? payload.transactions : [];
+    return {
+      balance: Math.max(0, Number(payload.balance || 0)),
+      pendingCoins: Math.max(0, Number(payload.pendingCoins || 0)),
+      lifetimeEarned: Math.max(0, Number(payload.lifetimeEarned || 0)),
+      lifetimeRedeemed: Math.max(0, Number(payload.lifetimeRedeemed || 0)),
+      transactions: rawTx.map(mapRewardTxRow),
+      tableReady: true,
+    };
+  } catch (err) {
+    console.warn('[Supabase] getCustomerRewards exception:', err);
+    return EMPTY_REWARDS;
+  }
+}
+
+/**
+ * Admin only: fetch recent reward transactions across all customers.
+ */
+export async function adminListRewardTransactionsFromSupabase(
+  limit = 150
+): Promise<{ items: RewardTransaction[]; tableReady: boolean; error?: string }> {
+  if (!supabase) return { items: [], tableReady: false, error: 'Supabase not configured.' };
+  try {
+    const { data, error } = await supabase
+      .from('reward_transactions')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      if (isMissingTableError(error, 'reward_transactions')) {
+        return { items: [], tableReady: false, error: error.message };
+      }
+      return { items: [], tableReady: true, error: error.message };
+    }
+    return { items: (data || []).map(mapRewardTxRow), tableReady: true };
+  } catch (err) {
+    return {
+      items: [],
+      tableReady: true,
+      error: err instanceof Error ? err.message : 'Unable to load rewards ledger',
+    };
+  }
+}
+
+/**
+ * Admin only: grant or deduct SoleCoins for a customer with an audit description.
+ */
+export async function adminAdjustCustomerRewardsInSupabase(input: {
+  email?: string;
+  phone?: string;
+  coins: number;
+  description: string;
+}): Promise<{ transaction: RewardTransaction | null; error?: string }> {
+  if (!supabase) return { transaction: null, error: 'Supabase is not configured.' };
+  try {
+    const { data, error } = await supabase.rpc('admin_adjust_customer_rewards', {
+      p_email: input.email?.trim() || null,
+      p_phone: input.phone?.trim() || null,
+      p_coins: Math.round(input.coins),
+      p_description: input.description.trim(),
+    });
+    if (error || !data) {
+      return {
+        transaction: null,
+        error: error?.message || 'Unable to adjust SoleCoins balance.',
+      };
+    }
+    return { transaction: mapRewardTxRow(data) };
+  } catch (err) {
+    return {
+      transaction: null,
+      error: err instanceof Error ? err.message : 'Unable to adjust SoleCoins balance.',
+    };
   }
 }

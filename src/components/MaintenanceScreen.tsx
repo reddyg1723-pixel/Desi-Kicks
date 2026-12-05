@@ -1,70 +1,67 @@
 import { Link } from 'react-router-dom';
 import craftYourSoleLogo from '../assets/craftyoursole_logo.svg';
+import { SUPPORT_EMAIL } from '../constants/site';
 
 export function MaintenanceScreen() {
   return (
-    <div className="min-h-screen bg-neutral-900 text-white flex flex-col justify-between px-4 py-8 font-sans">
+    <div className="min-h-screen bg-gradient-to-b from-[#FBF5F1] to-white text-gray-900 flex flex-col justify-between px-4 py-8 font-sans">
       {/* Top Header */}
       <div className="flex justify-center pt-4">
-        <img
-          src={craftYourSoleLogo}
-          alt="CraftYourSole"
-          className="h-8 md:h-10 w-auto invert brightness-0 invert"
-        />
+        <img src={craftYourSoleLogo} alt="CraftYourSole" className="h-8 md:h-10 w-auto" />
       </div>
 
       {/* Main Announcement Card */}
-      <div className="max-w-xl mx-auto my-auto text-center space-y-6 px-4">
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-semibold uppercase tracking-widest">
-          <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-          Scheduled Upgrades in Progress
-        </div>
-
-        <h1 className="text-3xl md:text-5xl font-black tracking-tight text-white leading-tight">
-          Crafting Something <br className="hidden sm:inline" />
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500">
-            Extraordinary
+      <div className="relative max-w-xl w-full mx-auto my-auto">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"
+        />
+        <div className="relative rounded-2xl sm:rounded-3xl border border-neutral-200/80 bg-white px-6 py-10 sm:px-10 sm:py-12 text-center shadow-xs space-y-5">
+          <span className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-primary">
+            <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+            Scheduled upgrades in progress
           </span>
-        </h1>
 
-        <p className="text-neutral-400 text-sm md:text-base leading-relaxed">
-          CraftYourSole is currently undergoing scheduled platform upgrades and inventory restocking.
-          We are polishing every detail so your bespoke handcrafted footwear experience is second to none.
-        </p>
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-gray-900 leading-tight">
+            Crafting something extraordinary
+          </h1>
 
-        <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-          <button
-            onClick={() => window.location.reload()}
-            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold text-sm hover:opacity-90 transition shadow-lg shadow-orange-500/20 cursor-pointer"
-          >
-            Check Again / Refresh
-          </button>
-          <a
-            href="mailto:support@craftyoursole.in"
-            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-neutral-800 border border-neutral-700 text-neutral-300 font-semibold text-sm hover:bg-neutral-700 transition"
-          >
-            Contact Customer Care
-          </a>
-        </div>
+          <p className="mx-auto max-w-md text-sm text-gray-600 leading-relaxed">
+            CraftYourSole is undergoing scheduled platform upgrades and inventory restocking. We’re
+            polishing every detail and will be back shortly.
+          </p>
 
-        {/* Support Callout */}
-        <div className="pt-6 border-t border-neutral-800 text-xs text-neutral-500 space-y-1">
-          <p>
-            Have an existing order in transit? Track updates via email notifications or contact us at{' '}
-            <span className="text-amber-400">support@craftyoursole.in</span>
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              onClick={() => window.location.reload()}
+              className="w-full sm:w-auto px-7 py-3 rounded-full bg-primary hover:bg-primary-dark text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-colors cursor-pointer"
+            >
+              Check again
+            </button>
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="w-full sm:w-auto px-7 py-3 rounded-full border border-gray-300 bg-white hover:border-gray-900 text-gray-900 text-xs font-bold uppercase tracking-wider transition-colors"
+            >
+              Contact customer care
+            </a>
+          </div>
+
+          <p className="pt-5 border-t border-neutral-200/80 text-xs text-gray-500">
+            Have an order in transit? You’ll keep getting email updates, or write to{' '}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-primary hover:underline">
+              {SUPPORT_EMAIL}
+            </a>
+            .
           </p>
         </div>
       </div>
 
       {/* Footer & Admin Bypass */}
-      <footer className="text-center text-xs text-neutral-600 space-y-2 pb-4">
+      <footer className="text-center text-xs text-gray-400 space-y-2 pb-4">
         <p>&copy; {new Date().getFullYear()} CraftYourSole. All rights reserved.</p>
         <p>
-          <Link
-            to="/admin"
-            className="text-neutral-500 hover:text-neutral-300 underline underline-offset-4 transition"
-          >
-            Store Operations & Admin Access
+          <Link to="/admin" className="text-gray-500 hover:text-gray-900 underline underline-offset-4 transition-colors">
+            Store operations &amp; admin access
           </Link>
         </p>
       </footer>

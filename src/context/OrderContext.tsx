@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import type { Order, OrderStatus, OrderItem } from '../types/order';
+import { calculateEligibleEarnCoins } from '../types/rewards';
 import {
   saveOrderToSupabase,
   updateOrderStatusInSupabase,
@@ -25,6 +26,8 @@ interface CreateOrderInput {
   subtotal: number;
   discount: number;
   shippingFee: number;
+  coinsRedeemed?: number;
+  coinsDiscount?: number;
   totalAmount: number;
   paymentMethod: 'UPI' | 'Card' | 'NetBanking' | 'COD';
   /** Pass the number already sent to the courier so both systems reference the same order. */
@@ -137,11 +140,27 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
 
   const createOrder = useCallback((input: CreateOrderInput): Order => {
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const coinsRedeemed = Math.max(0, Math.round(input.coinsRedeemed ?? 0));
+    const coinsDiscount = Math.max(0, Math.round(input.coinsDiscount ?? coinsRedeemed));
+    const paymentStatus: Order['paymentStatus'] =
+      input.totalAmount === 0 && coinsDiscount > 0
+        ? 'PAID'
+        : input.paymentMethod === 'COD'
+        ? 'PENDING'
+        : 'PAID';
+    const coinsEarned =
+      paymentStatus === 'PAID'
+        ? calculateEligibleEarnCoins(input.totalAmount, input.shippingFee)
+        : 0;
+
     const newOrder: Order = {
       ...input,
       id: `ord-${Date.now()}`,
       orderNumber: input.orderNumber ?? `CYS-${new Date().getFullYear()}-${randomSuffix}`,
-      paymentStatus: input.paymentMethod === 'COD' ? 'PENDING' : 'PAID',
+      coinsRedeemed,
+      coinsDiscount,
+      coinsEarned,
+      paymentStatus,
       orderStatus: 'PENDING',
       createdAt: new Date().toISOString(),
       estimatedDelivery: input.estimatedDelivery || '3-5 Business Days',
@@ -178,6 +197,15 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
                 ? 'REFUNDED'
                 : ord.paymentStatus;
 
+            const updatedCoinsEarned =
+              status === 'CANCELLED'
+                ? ord.coinsEarned ?? 0
+                : updatedPayment === 'PAID'
+                ? ord.coinsEarned && ord.coinsEarned > 0
+                  ? ord.coinsEarned
+                  : calculateEligibleEarnCoins(ord.totalAmount, ord.shippingFee)
+                : ord.coinsEarned ?? 0;
+
             if (isSupabaseConfigured) {
               updateOrderStatusInSupabase(ord.orderNumber, status, updatedPayment).catch((err) => {
                 console.warn('[OrderContext] Error updating order status in Supabase:', err);
@@ -188,6 +216,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
               ...ord,
               orderStatus: status,
               paymentStatus: updatedPayment,
+              coinsEarned: updatedCoinsEarned,
               cancellationReason: metadata?.cancellationReason || ord.cancellationReason,
             };
           }

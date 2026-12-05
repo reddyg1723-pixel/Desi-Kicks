@@ -34,6 +34,8 @@ export function AdminHeader({
             ? 'Dashboard'
             : activeSection === 'catalog'
               ? 'Product Catalog'
+              : activeSection === 'categories'
+                ? 'Categories & Navigation'
               : activeSection === 'orders'
                 ? 'Orders & Shipping'
                 : activeSection === 'delivery'
@@ -59,6 +61,7 @@ export function AdminHeader({
         <p className="text-xs text-gray-400">
           {activeSection === 'dashboard' && 'Sales overview and key metrics'}
           {activeSection === 'catalog' && `${productsCount} products · manage your storefront`}
+          {activeSection === 'categories' && 'Manage Navbar hover categories & subcategories across Men, Women, Kids & Accessories'}
           {activeSection === 'orders' && `${ordersCount} orders total`}
           {activeSection === 'delivery' && 'Edit storefront shipping fees, free-delivery thresholds & COD surcharges'}
           {activeSection === 'returns' && 'Customer 36-hour size exchange requests (Exchange-only policy)'}

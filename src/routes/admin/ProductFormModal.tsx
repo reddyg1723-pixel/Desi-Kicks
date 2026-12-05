@@ -3,10 +3,56 @@ import { SizeInventoryManager } from './SizeInventoryManager';
 import { ImageUploadField } from './ImageUploadField';
 import { Model3DUploadField } from './Model3DUploadField';
 import { inputCls, GENDER_SIZE_PRESETS } from './adminTypes';
-import { getAllCategories, getSubcategoriesForCategory } from '../../constants/taxonomy';
+import { getAllCategories } from '../../constants/taxonomy';
+import { useCategories } from '../../context/CategoryContext';
 import type { ProductGender } from '../../types/product';
 
 const CATEGORIES = getAllCategories();
+
+function SubcategorySelect({
+  category,
+  value,
+  onChange,
+}: {
+  category: string;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const { getGroupedSubcategoriesForProductCategory } = useCategories();
+  const groups = getGroupedSubcategoriesForProductCategory(category);
+  const allOptions = groups.flatMap((g) => g.items);
+  const hasCurrentValue =
+    Boolean(value) && allOptions.some((opt) => opt.toLowerCase() === value.toLowerCase());
+
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={inputCls + ' cursor-pointer'}
+    >
+      {!hasCurrentValue && value && (
+        <option value={value}>{value} (Existing)</option>
+      )}
+      {groups.map((g) =>
+        groups.length > 1 ? (
+          <optgroup key={g.groupName} label={g.groupName}>
+            {g.items.map((item) => (
+              <option key={`${g.groupName}-${item}`} value={item}>
+                {item}
+              </option>
+            ))}
+          </optgroup>
+        ) : (
+          g.items.map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))
+        )
+      )}
+    </select>
+  );
+}
 
 export type ProductFormData = {
   name: string;
@@ -54,6 +100,7 @@ export function AddProductModal({
   onSubmit,
   onClose,
 }: AddProductModalProps) {
+  const { getGroupedSubcategoriesForProductCategory } = useCategories();
   if (!isOpen) return null;
 
   return (
@@ -83,15 +130,17 @@ export function AddProductModal({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">Category *</label>
-                <select value={formData.category} onChange={(e) => { const c = e.target.value; setFormData({ ...formData, category: c, subcategory: getSubcategoriesForCategory(c)[0] || '' }); }} className={inputCls + ' cursor-pointer'}>
+                <select value={formData.category} onChange={(e) => { const c = e.target.value; const firstSub = getGroupedSubcategoriesForProductCategory(c)[0]?.items[0] || ''; setFormData({ ...formData, category: c, subcategory: firstSub }); }} className={inputCls + ' cursor-pointer'}>
                   {CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
                 </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">Subcategory</label>
-                <select value={formData.subcategory} onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })} className={inputCls + ' cursor-pointer'}>
-                  {getSubcategoriesForCategory(formData.category).map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+                <SubcategorySelect
+                  category={formData.category}
+                  value={formData.subcategory}
+                  onChange={(next) => setFormData({ ...formData, subcategory: next })}
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">Gender</label>
@@ -268,6 +317,7 @@ export function EditProductModal({
   onSubmit,
   onClose,
 }: EditProductModalProps) {
+  const { getGroupedSubcategoriesForProductCategory } = useCategories();
   if (!isOpen) return null;
 
   return (
@@ -297,15 +347,17 @@ export function EditProductModal({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">Category *</label>
-                <select value={formData.category} onChange={(e) => { const c = e.target.value; setFormData({ ...formData, category: c, subcategory: getSubcategoriesForCategory(c)[0] || '' }); }} className={inputCls + ' cursor-pointer'}>
+                <select value={formData.category} onChange={(e) => { const c = e.target.value; const firstSub = getGroupedSubcategoriesForProductCategory(c)[0]?.items[0] || ''; setFormData({ ...formData, category: c, subcategory: firstSub }); }} className={inputCls + ' cursor-pointer'}>
                   {CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
                 </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">Subcategory</label>
-                <select value={formData.subcategory} onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })} className={inputCls + ' cursor-pointer'}>
-                  {getSubcategoriesForCategory(formData.category).map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+                <SubcategorySelect
+                  category={formData.category}
+                  value={formData.subcategory}
+                  onChange={(next) => setFormData({ ...formData, subcategory: next })}
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">Gender</label>

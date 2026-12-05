@@ -100,7 +100,7 @@ export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModa
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-anton text-lg sm:text-xl text-gray-900 uppercase tracking-wide">
+                <h3 className="text-lg sm:text-xl font-bold text-gray-900 tracking-tight">
                   Live Order Tracking
                 </h3>
                 <span className="bg-primary/10 text-primary text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider">

@@ -28,6 +28,9 @@ export interface Order {
   subtotal: number;
   discount: number;
   shippingFee: number;
+  coinsRedeemed?: number;
+  coinsDiscount?: number;
+  coinsEarned?: number;
   totalAmount: number;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;

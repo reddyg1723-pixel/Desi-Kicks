@@ -397,7 +397,7 @@ function ProductDetailContent({ product }: { product: Product }) {
               )}
             </div>
 
-            <h1 className="mt-2 font-anton text-[32px] sm:text-[40px] uppercase leading-[1.05] tracking-wide text-gray-900">
+            <h1 className="mt-2 text-[28px] sm:text-[36px] font-bold leading-tight tracking-tight text-gray-900">
               {product.name}
             </h1>
 
@@ -585,7 +585,7 @@ function ProductDetailContent({ product }: { product: Product }) {
         {/* ───────── Details ───────── */}
         <section className="mt-20 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14">
           <div className="lg:col-span-4">
-            <h2 className="font-anton text-2xl sm:text-3xl uppercase tracking-wide text-gray-900">The details</h2>
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-gray-900">The details</h2>
             <p className="mt-2 text-sm text-gray-500">Everything about how this pair is made and how to look after it.</p>
           </div>
           <div className="lg:col-span-8">
@@ -667,7 +667,7 @@ function ProductDetailContent({ product }: { product: Product }) {
         {/* ───────── Reviews ───────── */}
         <section id="customer-reviews" className="mt-20 scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14">
           <div className="lg:col-span-4 lg:sticky lg:top-24 self-start">
-            <h2 className="font-anton text-2xl sm:text-3xl uppercase tracking-wide text-gray-900">Reviews</h2>
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-gray-900">Reviews</h2>
             <div className="mt-4 flex items-end gap-3">
               <span className="text-5xl font-bold tracking-tight text-gray-900">{product.rating || 4.9}</span>
               <div className="pb-1.5">
@@ -755,7 +755,7 @@ function ProductDetailContent({ product }: { product: Product }) {
         {relatedProducts.length > 0 && (
           <section className="mt-20">
             <div className="mb-6 flex items-end justify-between">
-              <h2 className="font-anton text-2xl sm:text-3xl uppercase tracking-wide text-gray-900">You may also like</h2>
+              <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-gray-900">You may also like</h2>
               <Link to="/collections" className="text-[13px] font-semibold text-gray-900 underline underline-offset-4 hover:text-primary">
                 View all
               </Link>

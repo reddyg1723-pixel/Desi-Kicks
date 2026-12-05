@@ -69,6 +69,9 @@ CREATE TABLE IF NOT EXISTS public.orders (
     subtotal NUMERIC(10, 2) NOT NULL,
     discount NUMERIC(10, 2) DEFAULT 0.00,
     shipping_fee NUMERIC(10, 2) DEFAULT 0.00,
+    coins_redeemed INTEGER NOT NULL DEFAULT 0 CHECK (coins_redeemed >= 0),
+    coins_discount NUMERIC(10, 2) NOT NULL DEFAULT 0.00 CHECK (coins_discount >= 0),
+    coins_earned INTEGER NOT NULL DEFAULT 0 CHECK (coins_earned >= 0),
     total_amount NUMERIC(10, 2) NOT NULL,
     payment_method TEXT NOT NULL,
     payment_status TEXT NOT NULL DEFAULT 'PENDING',
@@ -201,6 +204,38 @@ CREATE TABLE IF NOT EXISTS public.faqs (
 CREATE INDEX IF NOT EXISTS idx_faqs_active_order ON public.faqs(is_active, display_order, created_at);
 CREATE INDEX IF NOT EXISTS idx_faqs_category ON public.faqs(category);
 
+-- 11C. CATEGORIES TABLE (Navbar & Collection Categories & Subcategories)
+CREATE TABLE IF NOT EXISTS public.categories (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    section TEXT NOT NULL CHECK (section IN ('men', 'women', 'kids', 'accessories')),
+    group_name TEXT NOT NULL,
+    name TEXT NOT NULL,
+    group_order INTEGER NOT NULL DEFAULT 1,
+    display_order INTEGER NOT NULL DEFAULT 1,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    UNIQUE (section, group_name, name)
+);
+
+CREATE INDEX IF NOT EXISTS idx_categories_section_order ON public.categories(section, is_active, group_order, display_order);
+
+-- 11D. REWARD TRANSACTIONS LEDGER (SoleCoins 5% Cashback & Redemption)
+CREATE TABLE IF NOT EXISTS public.reward_transactions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    customer_email TEXT,
+    customer_phone TEXT,
+    order_number TEXT,
+    type TEXT NOT NULL CHECK (type IN ('EARN', 'REDEEM', 'EARN_REVERSAL', 'REDEEM_REFUND', 'ADMIN_ADJUST')),
+    coins INTEGER NOT NULL CHECK (coins <> 0),
+    description TEXT NOT NULL,
+    created_by TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_reward_tx_email ON public.reward_transactions(lower(customer_email), created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reward_tx_order ON public.reward_transactions(order_number);
+
 -- 12. ENABLE ROW LEVEL SECURITY (RLS)
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.product_variants ENABLE ROW LEVEL SECURITY;
@@ -213,6 +248,8 @@ ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fraud_blocklist ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.faqs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.reward_transactions ENABLE ROW LEVEL SECURITY;
 
 -- 9. RLS POLICIES (Safe for re-running)
 
@@ -329,6 +366,24 @@ CREATE POLICY "Allow manage faqs"
     ON public.faqs FOR ALL
     USING (true)
     WITH CHECK (true);
+
+-- Categories Policies: Public can read, Admins can manage
+DROP POLICY IF EXISTS "Allow public read on categories" ON public.categories;
+CREATE POLICY "Allow public read on categories"
+    ON public.categories FOR SELECT
+    USING (true);
+
+DROP POLICY IF EXISTS "Allow manage categories" ON public.categories;
+CREATE POLICY "Allow manage categories"
+    ON public.categories FOR ALL
+    USING (true)
+    WITH CHECK (true);
+
+-- Reward Transactions Policies
+DROP POLICY IF EXISTS "Allow read reward_transactions" ON public.reward_transactions;
+CREATE POLICY "Allow read reward_transactions"
+    ON public.reward_transactions FOR SELECT
+    USING (true);
 
 -- Seed Default Footer Settings
 INSERT INTO public.site_settings (key, value)

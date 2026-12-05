@@ -29,50 +29,52 @@ function InfoPageShell({
 }: PageShellProps) {
   return (
     <div className="bg-white text-gray-900 pb-16">
-      <div className="bg-gray-50 border-b border-gray-100 py-3">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav className="flex items-center gap-2 text-xs text-gray-500">
-            <Link to="/" className="hover:text-primary transition-colors flex items-center gap-1">
-              <Icon name="home" className="w-3.5 h-3.5" />
-              <span>Home</span>
-            </Link>
-            <span className="text-gray-300">/</span>
-            <span className="text-gray-900 font-bold">{breadcrumb}</span>
-          </nav>
-        </div>
-      </div>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 py-4 text-xs text-gray-500">
+          <Link to="/" className="hover:text-gray-900 transition-colors">
+            Home
+          </Link>
+          <span className="text-gray-300">/</span>
+          <span className="text-gray-900 font-medium" aria-current="page">{breadcrumb}</span>
+        </nav>
 
-      <section className="bg-gray-950 text-white py-10 md:py-14">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <span className="inline-block bg-primary/20 border border-primary/40 text-orange-200 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider mb-3">
-            {badge}
-          </span>
-          <h1 className="font-anton text-3xl sm:text-4xl md:text-5xl tracking-wide uppercase">
-            {title}
-          </h1>
-          <p className="text-white/75 text-sm md:text-base mt-3 max-w-2xl leading-relaxed">
-            {subtitle}
-          </p>
-        </div>
-      </section>
+        <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl md:rounded-[32px] border border-neutral-200/80 bg-gradient-to-br from-[#FBF5F1] via-white to-white px-5 py-8 sm:px-8 sm:py-10 md:px-12 md:py-14 shadow-xs">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -right-16 h-64 w-64 rounded-full bg-primary/10 blur-3xl"
+          />
+          <div className="relative">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-primary">
+              {badge}
+            </span>
+            <h1 className="mt-3 text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 tracking-tight">
+              {title}
+            </h1>
+            <p className="mt-2 max-w-2xl text-xs sm:text-sm md:text-base text-gray-600 leading-relaxed">
+              {subtitle}
+            </p>
+          </div>
+        </section>
+      </div>
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
         {devBanner && (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="rounded-2xl border border-neutral-200/80 bg-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
             <div>
-              <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-amber-800 mb-1">
-                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+              <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-primary mb-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-primary" />
                 <span>{devBanner.title}</span>
               </div>
-              <p className="text-xs sm:text-sm text-amber-950/85 leading-relaxed">
+              <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
                 {devBanner.detail}
               </p>
             </div>
             <Link
               to="/collections"
-              className="shrink-0 text-xs font-bold text-amber-900 bg-white border border-amber-300 hover:bg-amber-100 px-4 py-2 rounded-xl transition-colors w-fit"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-xs font-bold text-gray-900 transition-colors hover:border-gray-900 w-fit"
             >
-              Browse Footwear →
+              Browse footwear
+              <Icon name="chevron_right" className="w-3.5 h-3.5" />
             </Link>
           </div>
         )}
@@ -129,7 +131,7 @@ export function AboutPage() {
                 'Breathable 3D knit commuters, cushioned block heels for evening wear, and high-rebound athletic trainers.',
             },
           ].map((item) => (
-            <div key={item.hub} className="p-5 rounded-2xl border border-gray-200 bg-gray-50/70">
+            <div key={item.hub} className="p-5 sm:p-6 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs">
               <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
                 {item.hub}
               </span>
@@ -139,8 +141,8 @@ export function AboutPage() {
           ))}
         </div>
 
-        <div className="rounded-2xl border border-gray-200 p-6 space-y-3">
-          <h2 className="font-anton text-2xl uppercase tracking-wide text-gray-900">
+        <div className="rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs p-6 sm:p-8 space-y-3">
+          <h2 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-900 tracking-tight">
             Why We Build For Indian Feet
           </h2>
           <p className="text-sm text-gray-600 leading-relaxed">
@@ -172,21 +174,21 @@ export function SizeGuidePage() {
         <SizeGuidePanel />
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
+          <div className="p-5 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs">
             <h2 className="font-bold text-sm text-gray-900 mb-1">1. Stand On Paper</h2>
             <p className="text-xs text-gray-600 leading-relaxed">
               Place your heel lightly against a wall on a flat sheet of paper and mark the tip of
               your longest toe. Measure in cm.
             </p>
           </div>
-          <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
+          <div className="p-5 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs">
             <h2 className="font-bold text-sm text-gray-900 mb-1">2. Comfort & Growing Room</h2>
             <p className="text-xs text-gray-600 leading-relaxed">
               Add <strong>+0.5 cm</strong> for adult footwear and <strong>+1.0 cm</strong> for kids’
               growing room before matching to the chart (our Size Finder does this automatically).
             </p>
           </div>
-          <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
+          <div className="p-5 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs">
             <h2 className="font-bold text-sm text-gray-900 mb-1">3. Free 36-Hour Size Swap</h2>
             <p className="text-xs text-gray-600 leading-relaxed">
               Every order includes a free doorstep adjacent-size exchange requested within 36 hours of delivery.
@@ -218,7 +220,7 @@ export function ShippingPolicyPage() {
         }}
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-sm">
-          <div className="p-5 rounded-2xl border border-gray-200 space-y-2">
+          <div className="p-5 sm:p-6 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs space-y-2">
             <h2 className="font-bold text-gray-900 text-base">Dispatch & Transit Timelines</h2>
             <ul className="space-y-2 text-xs sm:text-sm text-gray-600 list-disc pl-5">
               <li>Ready-to-ship footwear dispatches within 24–48 business hours.</li>
@@ -226,7 +228,7 @@ export function ShippingPolicyPage() {
               <li>Rest of India & Tier-2/3 pin codes: 4–7 business days.</li>
             </ul>
           </div>
-          <div className="p-5 rounded-2xl border border-gray-200 space-y-2">
+          <div className="p-5 sm:p-6 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs space-y-2">
             <h2 className="font-bold text-gray-900 text-base">Shipping Fees & COD</h2>
             <ul className="space-y-2 text-xs sm:text-sm text-gray-600 list-disc pl-5">
               <li>Free standard shipping on all launch storefront orders across India.</li>
@@ -256,21 +258,21 @@ export function ReturnsExchangePage() {
       >
         <div className="space-y-5 text-sm text-gray-600">
           {/* Policy Overview Callout */}
-          <div className="p-5 rounded-2xl bg-amber-50/70 border border-amber-200 text-amber-950 space-y-2">
+          <div className="p-5 sm:p-6 rounded-2xl md:rounded-3xl bg-primary/5 border border-primary/20 text-gray-700 space-y-2">
             <div className="flex items-center gap-2">
-              <span className="text-base">⚠️</span>
-              <h2 className="font-bold text-amber-900 text-base">Exchange-Only Notice</h2>
+              <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+              <h2 className="font-bold text-primary text-base">Exchange-Only Notice</h2>
             </div>
             <p className="text-xs sm:text-sm leading-relaxed">
               Because all CraftYourSole footwear is meticulously handcrafted in limited artisanal batches with authentic materials, <strong>we maintain a strict Exchange-Only policy. We do NOT accept returns or provide cash/bank refunds.</strong>
             </p>
-            <p className="text-xs text-amber-800">
+            <p className="text-xs text-gray-600">
               If your footwear does not fit perfectly, we are happy to exchange it for your preferred adjacent UK size free of charge, provided the exchange is requested within <strong>36 hours of delivery</strong>.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="p-5 rounded-2xl border border-gray-200 space-y-3">
+            <div className="p-5 sm:p-6 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs space-y-3">
               <h2 className="font-bold text-gray-900 text-base">36-Hour Eligibility Rules</h2>
               <ul className="space-y-2 text-xs sm:text-sm list-disc pl-5">
                 <li>
@@ -288,7 +290,7 @@ export function ReturnsExchangePage() {
               </ul>
             </div>
 
-            <div className="p-5 rounded-2xl border border-gray-200 space-y-3">
+            <div className="p-5 sm:p-6 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs space-y-3">
               <h2 className="font-bold text-gray-900 text-base">How Doorstep Exchange Works</h2>
               <ol className="space-y-2 text-xs sm:text-sm list-decimal pl-5">
                 <li>
@@ -307,7 +309,7 @@ export function ReturnsExchangePage() {
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl border border-gray-200 space-y-2">
+          <div className="p-5 sm:p-6 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs space-y-2">
             <h2 className="font-bold text-gray-900 text-base">Damaged or Defective Items</h2>
             <p className="text-xs sm:text-sm leading-relaxed">
               In the rare event of transit damage or a manufacturing defect, please notify us within 36 hours of delivery with unboxing photos at <a href="mailto:support@craftyoursole.in" className="text-primary font-bold hover:underline">support@craftyoursole.in</a>. We will dispatch an express replacement immediately at no extra cost.
@@ -353,7 +355,7 @@ export function AuthenticityPage() {
               body: 'Produced directly with generational cobbler workshops in Jaipur, Agra, Kanpur, and Jalandhar without middlemen.',
             },
           ].map((card) => (
-            <div key={card.title} className="p-5 rounded-2xl border border-gray-200 bg-gray-50">
+            <div key={card.title} className="p-5 sm:p-6 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs">
               <h2 className="font-bold text-gray-900 text-sm mb-1.5">{card.title}</h2>
               <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">{card.body}</p>
             </div>
@@ -405,7 +407,7 @@ export function ContactPage() {
       >
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
           <div className="md:col-span-5 space-y-4">
-            <div className="p-5 rounded-2xl border border-gray-200 bg-gray-50 space-y-3">
+            <div className="p-5 sm:p-6 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs space-y-3">
               <h2 className="font-bold text-base text-gray-900">Direct Support Channels</h2>
               <div className="text-xs sm:text-sm text-gray-600 space-y-2">
                 <p>
@@ -434,7 +436,7 @@ export function ContactPage() {
 
           <form
             onSubmit={handleSubmit}
-            className="md:col-span-7 p-5 sm:p-6 rounded-2xl border border-gray-200 space-y-4"
+            className="md:col-span-7 p-5 sm:p-6 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs space-y-4"
           >
             <h2 className="font-bold text-base text-gray-900">Send a Support Message</h2>
             {submitted && (
@@ -450,7 +452,7 @@ export function ContactPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Your full name"
-                className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm focus:outline-none focus:border-primary"
+                className="px-3.5 py-2.5 rounded-xl border border-gray-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
               />
               <input
                 type="email"
@@ -458,7 +460,7 @@ export function ContactPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Email address"
-                className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm focus:outline-none focus:border-primary"
+                className="px-3.5 py-2.5 rounded-xl border border-gray-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
               />
             </div>
             <textarea
@@ -467,11 +469,11 @@ export function ContactPage() {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Share your order ID, preferred size, or question..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm focus:outline-none focus:border-primary"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
             />
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors"
+              className="px-6 py-2.5 rounded-full bg-primary hover:bg-primary-dark text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors"
             >
               Submit Inquiry
             </button>
@@ -512,7 +514,7 @@ export function TrackOrderPage() {
             'Real-time courier AWB sync (Delhivery / Bluedart) is currently under development. Signed-in shoppers can inspect placed orders under My Profile → Orders.',
         }}
       >
-        <div className="max-w-xl p-6 rounded-2xl border border-gray-200 space-y-4">
+        <div className="max-w-xl p-6 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs space-y-4">
           <form onSubmit={handleTrack} className="flex flex-col sm:flex-row gap-3">
             <input
               type="text"
@@ -520,18 +522,18 @@ export function TrackOrderPage() {
               value={orderId}
               onChange={(e) => setOrderId(e.target.value)}
               placeholder="Enter Order ID (e.g. CYS-1042)"
-              className="flex-1 px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-primary"
+              className="flex-1 px-4 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
             />
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
+              className="px-6 py-2.5 rounded-full bg-primary hover:bg-primary-dark text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
             >
               Check Status
             </button>
           </form>
 
           {checkedId && (
-            <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-700 space-y-1.5">
+            <div className="p-4 rounded-2xl bg-neutral-50 border border-neutral-200/80 text-xs text-gray-700 space-y-1.5">
               <p className="font-bold text-gray-900">Order Reference: {checkedId}</p>
               <p>
                 Live courier webhook sync is currently rolling out. View your full order status in{' '}
@@ -749,7 +751,7 @@ export function FaqsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search questions (sizing, exchange, COD...)"
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm focus:outline-none focus:border-primary"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
             />
           </div>
 
@@ -784,7 +786,7 @@ export function FaqsPage() {
             ))}
           </div>
         ) : filteredFaqs.length === 0 ? (
-          <div className="p-8 sm:p-12 rounded-2xl border border-gray-200 bg-gray-50 text-center space-y-3">
+          <div className="p-8 sm:p-12 rounded-2xl md:rounded-3xl bg-gradient-to-b from-[#FBF5F1] to-white text-center space-y-3">
             <p className="text-sm font-bold text-gray-900">
               {faqs.length === 0 ? 'No FAQs published yet' : 'No matching questions found'}
             </p>
@@ -795,13 +797,13 @@ export function FaqsPage() {
             </p>
             <Link
               to="/contact"
-              className="inline-block px-5 py-2.5 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-xs font-bold uppercase tracking-wider transition-colors"
+              className="inline-block px-5 py-2.5 rounded-full bg-primary hover:bg-primary-dark text-white text-xs font-bold uppercase tracking-wider transition-colors"
             >
               Contact Support
             </Link>
           </div>
         ) : (
-          <div className="divide-y divide-gray-200 rounded-2xl border border-gray-200 overflow-hidden bg-white">
+          <div className="divide-y divide-neutral-200/80 rounded-2xl md:rounded-3xl border border-neutral-200/80 overflow-hidden bg-white shadow-xs">
             {filteredFaqs.map((item) => {
               const isOpen = openId === item.id;
               return (
@@ -840,7 +842,7 @@ export function FaqsPage() {
         )}
 
         {/* Still need help CTA */}
-        <div className="p-5 sm:p-6 rounded-2xl border border-gray-200 bg-gray-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-5 sm:p-6 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="font-bold text-sm sm:text-base text-gray-900">Still have questions?</h2>
             <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
@@ -853,7 +855,7 @@ export function FaqsPage() {
           </div>
           <Link
             to="/contact"
-            className="shrink-0 px-5 py-2.5 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-xs font-bold uppercase tracking-wider transition-colors w-fit"
+            className="shrink-0 px-5 py-2.5 rounded-full bg-primary hover:bg-primary-dark text-white text-xs font-bold uppercase tracking-wider transition-colors w-fit"
           >
             Contact Us →
           </Link>

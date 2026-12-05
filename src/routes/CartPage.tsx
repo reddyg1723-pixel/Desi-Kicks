@@ -7,12 +7,14 @@ import { useAuth } from '../context/AuthContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useDelivery } from '../context/DeliveryContext';
 import { calculateDeliveryCharge, formatDeliveryHeadline } from '../types/delivery';
+import { calculateEligibleEarnCoins } from '../types/rewards';
 import { isInStock, sortProducts } from '../lib/collectionFilters';
 import { Icon } from '../components/ui/Icon';
 import { SeoHead } from '../components/SeoHead';
 import {
   validateCouponInSupabase,
   getActiveCouponsFromSupabase,
+  getCustomerRewardsFromSupabase,
   isSupabaseConfigured,
 } from '../lib/supabase';
 import { createNimbusPostOrder } from '../services/nimbuspost';
@@ -51,6 +53,8 @@ interface PendingCashfreeSnapshot {
   subtotal: number;
   discount: number;
   shippingFee: number;
+  coinsRedeemed: number;
+  coinsDiscount: number;
   totalAmount: number;
 }
 
@@ -450,10 +454,10 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
 
   const [paymentOption, setPaymentOption] = useState<'online' | 'cod'>('online');
   const couponDiscount = appliedCoupon?.discount ?? 0;
-  const deliveryBreakdown = calculateDeliveryCharge(deliverySettings, subtotal, paymentOption);
-  const shippingFee = deliveryBreakdown.totalFee;
-  const finalTotal = Math.max(0, subtotal - couponDiscount + shippingFee);
-  const totalSaved = totalSavings + couponDiscount;
+
+  // ---- SoleCoins Wallet Redemption ----
+  const [availableCoins, setAvailableCoins] = useState(0);
+  const [useSoleCoins, setUseSoleCoins] = useState(false);
 
   // ---- Address ----
   const [addressForm, setAddressForm] = useState<ShippingAddressForm>(() => {
@@ -468,6 +472,49 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       pincode: saved.pincode || '',
     };
   });
+
+  const rewardLookupEmail = currentUser?.email || addressForm.email;
+  const rewardLookupPhone = currentUser?.phoneNumber || addressForm.phone;
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    const cleanEmail = rewardLookupEmail?.trim() || '';
+    const cleanPhone = rewardLookupPhone?.replace(/\D/g, '').slice(-10) || '';
+    if (!cleanEmail && cleanPhone.length < 10) return;
+
+    let mounted = true;
+    const timer = window.setTimeout(() => {
+      getCustomerRewardsFromSupabase({
+        email: cleanEmail || null,
+        phone: cleanPhone || null,
+      })
+        .then((res) => {
+          if (mounted) {
+            setAvailableCoins(res.balance);
+            if (res.balance === 0) setUseSoleCoins(false);
+          }
+        })
+        .catch(() => undefined);
+    }, 250);
+
+    return () => {
+      mounted = false;
+      window.clearTimeout(timer);
+    };
+  }, [rewardLookupEmail, rewardLookupPhone]);
+
+  const maxRedeemableCoins = Math.min(
+    availableCoins,
+    Math.max(0, Math.floor(subtotal - couponDiscount))
+  );
+  const coinsRedeemed = useSoleCoins ? maxRedeemableCoins : 0;
+  const coinsDiscount = coinsRedeemed;
+
+  const deliveryBreakdown = calculateDeliveryCharge(deliverySettings, subtotal, paymentOption);
+  const shippingFee = deliveryBreakdown.totalFee;
+  const finalTotal = Math.max(0, subtotal - couponDiscount - coinsDiscount + shippingFee);
+  const totalSaved = totalSavings + couponDiscount + coinsDiscount;
+  const estimatedEarnCoins = calculateEligibleEarnCoins(finalTotal, shippingFee);
   const [addressErrors, setAddressErrors] = useState<Partial<Record<keyof ShippingAddressForm, string>>>({});
   const [stockError, setStockError] = useState('');
   const [orderError, setOrderError] = useState('');
@@ -526,6 +573,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       orderSubtotal,
       orderDiscount,
       orderShippingFee,
+      orderCoinsRedeemed = 0,
+      orderCoinsDiscount = 0,
       orderTotal,
       paymentMethod,
     }: {
@@ -535,6 +584,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       orderSubtotal: number;
       orderDiscount: number;
       orderShippingFee: number;
+      orderCoinsRedeemed?: number;
+      orderCoinsDiscount?: number;
       orderTotal: number;
       paymentMethod: PaymentMethod;
     }) => {
@@ -595,6 +646,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
         subtotal: orderSubtotal,
         discount: orderDiscount,
         shippingFee: orderShippingFee,
+        coinsRedeemed: orderCoinsRedeemed,
+        coinsDiscount: orderCoinsDiscount,
         totalAmount: orderTotal,
         paymentMethod,
         estimatedDelivery: deliverySettings.estimatedDelivery,
@@ -656,6 +709,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
             orderSubtotal: snapshot.subtotal,
             orderDiscount: snapshot.discount,
             orderShippingFee: snapshot.shippingFee ?? 0,
+            orderCoinsRedeemed: snapshot.coinsRedeemed ?? 0,
+            orderCoinsDiscount: snapshot.coinsDiscount ?? 0,
             orderTotal: snapshot.totalAmount,
             paymentMethod: verification.paymentMethod,
           });
@@ -696,7 +751,39 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
 
     setIsPlacingOrder(true);
     try {
+      if (coinsRedeemed > 0 && isSupabaseConfigured) {
+        const latestRewards = await getCustomerRewardsFromSupabase({
+          email: addressForm.email.trim(),
+          phone: addressForm.phone,
+        });
+        if (latestRewards.tableReady && latestRewards.balance < coinsRedeemed) {
+          setAvailableCoins(latestRewards.balance);
+          if (latestRewards.balance === 0) setUseSoleCoins(false);
+          setOrderError(
+            `Your SoleCoins balance updated to ${latestRewards.balance}. Please review your order total and try again.`
+          );
+          return;
+        }
+      }
+
       const orderNumber = `CYS-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
+
+      // Fully covered by SoleCoins (₹0 payable): place immediately without external gateway
+      if (finalTotal === 0 && coinsDiscount > 0) {
+        await finalizeOrder({
+          orderNumber,
+          addr: addressForm,
+          items: cartItems,
+          orderSubtotal: subtotal,
+          orderDiscount: couponDiscount,
+          orderShippingFee: shippingFee,
+          orderCoinsRedeemed: coinsRedeemed,
+          orderCoinsDiscount: coinsDiscount,
+          orderTotal: 0,
+          paymentMethod: 'UPI',
+        });
+        return;
+      }
 
       if (paymentOption === 'online') {
         const snapshot: PendingCashfreeSnapshot = {
@@ -706,6 +793,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
           subtotal,
           discount: couponDiscount,
           shippingFee,
+          coinsRedeemed,
+          coinsDiscount,
           totalAmount: finalTotal,
         };
         try {
@@ -738,6 +827,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
           orderSubtotal: subtotal,
           orderDiscount: couponDiscount,
           orderShippingFee: shippingFee,
+          orderCoinsRedeemed: coinsRedeemed,
+          orderCoinsDiscount: coinsDiscount,
           orderTotal: finalTotal,
           paymentMethod: cfResult.paymentMethod || 'UPI',
         });
@@ -751,6 +842,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
         orderSubtotal: subtotal,
         orderDiscount: couponDiscount,
         orderShippingFee: shippingFee,
+        orderCoinsRedeemed: coinsRedeemed,
+        orderCoinsDiscount: coinsDiscount,
         orderTotal: finalTotal,
         paymentMethod: 'COD',
       });
@@ -824,11 +917,38 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
               <div className="flex justify-between gap-4">
                 <dt className="text-gray-500">Payment</dt>
                 <dd className="text-right text-gray-900">
-                  {placedOrder.paymentMethod === 'COD'
+                  {placedOrder.totalAmount === 0 && (placedOrder.coinsDiscount ?? 0) > 0
+                    ? `Paid in full with ${placedOrder.coinsRedeemed} SoleCoins`
+                    : placedOrder.paymentMethod === 'COD'
                     ? `Cash on delivery — pay ${formatINR(placedOrder.totalAmount)} when it arrives`
                     : `Paid online via ${placedOrder.paymentMethod} (Cashfree Verified)`}
                 </dd>
               </div>
+              {(placedOrder.coinsDiscount ?? 0) > 0 && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-gray-500">SoleCoins redeemed</dt>
+                  <dd className="text-right font-medium text-emerald-700">
+                    −{formatINR(placedOrder.coinsDiscount ?? 0)} ({placedOrder.coinsRedeemed} coins)
+                  </dd>
+                </div>
+              )}
+              {(() => {
+                const pendingOrEarned = calculateEligibleEarnCoins(
+                  placedOrder.totalAmount,
+                  placedOrder.shippingFee
+                );
+                if (pendingOrEarned <= 0) return null;
+                return (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-gray-500">SoleCoins reward</dt>
+                    <dd className="text-right font-semibold text-primary">
+                      {placedOrder.paymentStatus === 'PAID'
+                        ? `+${placedOrder.coinsEarned || pendingOrEarned} SoleCoins credited`
+                        : `+${pendingOrEarned} SoleCoins on delivery`}
+                    </dd>
+                  </div>
+                );
+              })()}
               {placedOrder.awbCode && (
                 <div className="flex justify-between gap-4">
                   <dt className="text-gray-500">Tracking no.</dt>
@@ -983,6 +1103,34 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
         </div>
       )}
 
+      {/* SoleCoins Wallet Redemption */}
+      {availableCoins > 0 && (
+        <div className="mt-4 border-b border-gray-200 pb-4">
+          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <input
+                type="checkbox"
+                checked={useSoleCoins}
+                onChange={(e) => setUseSoleCoins(e.target.checked)}
+                disabled={maxRedeemableCoins === 0}
+                className="h-4 w-4 rounded accent-primary cursor-pointer"
+              />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
+                  <Icon name="loyalty" className="h-3.5 w-3.5 text-amber-700" />
+                  Use SoleCoins ({availableCoins.toLocaleString('en-IN')} available)
+                </p>
+                <p className="text-[11px] text-gray-600">
+                  {useSoleCoins
+                    ? `Redeeming ${coinsRedeemed.toLocaleString('en-IN')} coins (−${formatINR(coinsDiscount)})`
+                    : `Save up to ${formatINR(maxRedeemableCoins)} on this order (1 coin = ₹1)`}
+                </p>
+              </div>
+            </div>
+          </label>
+        </div>
+      )}
+
       <dl className="mt-4 space-y-2.5 text-sm">
         <div className="flex justify-between">
           <dt className="text-gray-600">Subtotal ({totalItemsCount} {totalItemsCount === 1 ? 'item' : 'items'})</dt>
@@ -998,6 +1146,12 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
           <div className="flex justify-between">
             <dt className="text-gray-600">Coupon ({appliedCoupon.code})</dt>
             <dd className="text-emerald-700">−{formatINR(couponDiscount)}</dd>
+          </div>
+        )}
+        {coinsDiscount > 0 && (
+          <div className="flex justify-between">
+            <dt className="text-gray-600">SoleCoins ({coinsRedeemed.toLocaleString('en-IN')})</dt>
+            <dd className="text-emerald-700">−{formatINR(coinsDiscount)}</dd>
           </div>
         )}
         <div className="flex justify-between">
@@ -1025,6 +1179,15 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
       {totalSaved > 0 && (
         <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-center text-xs font-medium text-emerald-800">
           You’re saving {formatINR(totalSaved)} on this order
+        </p>
+      )}
+      {estimatedEarnCoins > 0 && (
+        <p className="mt-2 flex items-center justify-center gap-1.5 rounded-xl bg-amber-50/80 px-3 py-2 text-center text-xs font-medium text-amber-900">
+          <Icon name="loyalty" className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+          <span>
+            Earn <strong>+{estimatedEarnCoins.toLocaleString('en-IN')} SoleCoins</strong>{' '}
+            {paymentOption === 'online' ? 'instantly on payment' : 'when delivered'}
+          </span>
         </p>
       )}
 

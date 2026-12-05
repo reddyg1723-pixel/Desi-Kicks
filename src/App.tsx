@@ -37,6 +37,7 @@ import { HeroProvider } from './context/HeroContext';
 import { AuthProvider } from './context/AuthContext';
 import { FooterProvider } from './context/FooterContext';
 import { DeliveryProvider } from './context/DeliveryContext';
+import { CategoryProvider } from './context/CategoryContext';
 import { ProductDetailModal } from './components/ProductDetailModal';
 
 export type PageRoute = 'landing' | 'profile' | 'cart';
@@ -116,6 +117,7 @@ function App() {
       <AuthProvider>
         <FooterProvider>
           <DeliveryProvider>
+            <CategoryProvider>
             <ProductProvider>
             <HeroProvider>
               <OrderProvider>
@@ -184,6 +186,7 @@ function App() {
               </OrderProvider>
             </HeroProvider>
             </ProductProvider>
+            </CategoryProvider>
           </DeliveryProvider>
         </FooterProvider>
       </AuthProvider>

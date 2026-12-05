@@ -8,7 +8,11 @@ import { useCart } from '../context/CartContext';
 import { useOrders } from '../context/OrderContext';
 import { useAuth } from '../context/AuthContext';
 import { useWishlist, type WishlistItem } from '../context/WishlistContext';
-import { createReturnExchangeInSupabase, isSupabaseConfigured } from '../lib/supabase';
+import {
+  createReturnExchangeInSupabase,
+  getCustomerRewardsFromSupabase,
+  isSupabaseConfigured,
+} from '../lib/supabase';
 import { OrderTrackingModal } from '../components/OrderTrackingModal';
 import { SizeGuidePanel } from '../components/SizeGuidePanel';
 import {
@@ -16,6 +20,7 @@ import {
   type SizeGuideCategoryId,
 } from '../constants/sizeGuide';
 import type { Order, OrderStatus } from '../types/order';
+import { calculateEligibleEarnCoins, type CustomerRewardsSummary } from '../types/rewards';
 
 interface ProfilePageProps {
   onBackToHome?: () => void;
@@ -423,9 +428,39 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
     }));
   }
 
-  // SoleCoins have no backend yet (nothing credits or redeems them), so the balance is 0
-  // until a real rewards ledger exists.
-  const totalSoleCoins = 0;
+  const [rewards, setRewards] = useState<CustomerRewardsSummary>({
+    balance: 0,
+    pendingCoins: 0,
+    lifetimeEarned: 0,
+    lifetimeRedeemed: 0,
+    transactions: [],
+    tableReady: false,
+  });
+  const [rewardsLoading, setRewardsLoading] = useState(false);
+
+  const rewardEmail = currentUser?.email || settingsForm.email || myOrders[0]?.customerEmail || null;
+  const rewardPhone =
+    currentUser?.phoneNumber || settingsForm.phone || myOrders[0]?.customerPhone || null;
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || (!rewardEmail && !rewardPhone)) return;
+    let mounted = true;
+    Promise.resolve().then(() => {
+      if (mounted) setRewardsLoading(true);
+    });
+    getCustomerRewardsFromSupabase({ email: rewardEmail, phone: rewardPhone })
+      .then((res) => {
+        if (mounted) setRewards(res);
+      })
+      .finally(() => {
+        if (mounted) setRewardsLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [rewardEmail, rewardPhone, myOrders.length]);
+
+  const totalSoleCoins = rewards.balance;
 
   const handleGoogleSignIn = async () => {
     try {
@@ -703,7 +738,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
 
   return (
     <>
-    <div className={`min-h-screen bg-gray-50 pb-20 md:pb-12 ${invoiceOrder ? 'print:hidden' : ''}`}>
+    <div className={`min-h-screen bg-white pb-20 md:pb-12 ${invoiceOrder ? 'print:hidden' : ''}`}>
       <SeoHead
         title="My Account & Orders | CraftYourSole"
         description="Manage your CraftYourSole footwear orders, persistent wishlist, saved delivery addresses, and footwear size profile."
@@ -754,7 +789,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                     className="w-16 h-16 md:w-20 md:h-20 rounded-2xl object-cover shadow-md shrink-0 border-2 border-primary"
                   />
                 ) : (
-                  <div className="w-16 h-16 md:w-20 md:h-20 rounded-2xl bg-gradient-to-tr from-primary to-orange-500 text-white font-anton text-2xl md:text-3xl flex items-center justify-center shadow-md shrink-0">
+                  <div className="w-16 h-16 md:w-20 md:h-20 rounded-2xl bg-gradient-to-tr from-primary to-orange-500 text-white font-bold text-2xl md:text-3xl tracking-tight flex items-center justify-center shadow-md shrink-0">
                     {currentUser.displayName?.trim()
                       ? currentUser.displayName
                           .trim()
@@ -776,7 +811,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 {currentUser ? (
                   <>
                     <div className="flex items-center gap-2.5">
-                      <h1 className="font-anton text-2xl md:text-3xl text-gray-900 tracking-wide">
+                      <h1 className="text-2xl md:text-3xl font-bold text-gray-900 tracking-tight">
                         {currentUser.displayName || 'Footwear Connoisseur'}
                       </h1>
                     </div>
@@ -802,7 +837,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 ) : (
                   <>
                     <div className="flex items-center gap-2.5">
-                      <h1 className="font-anton text-2xl md:text-3xl text-gray-900 tracking-wide">
+                      <h1 className="text-2xl md:text-3xl font-bold text-gray-900 tracking-tight">
                         Guest Shopper
                       </h1>
                       <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-900 text-[10px] md:text-xs font-bold px-2.5 py-0.5 rounded-full border border-amber-300">
@@ -853,15 +888,15 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
             <div className="grid grid-cols-3 gap-2.5 sm:gap-4 border-t sm:border-t-0 sm:border-l border-gray-100 pt-4 sm:pt-0 sm:pl-6">
               <div className="text-center sm:text-left">
                 <span className="text-[11px] text-gray-500 block uppercase font-medium">Orders</span>
-                <span className="font-anton text-xl md:text-2xl text-gray-900">{myOrders.length}</span>
+                <span className="text-xl md:text-2xl font-bold tracking-tight text-gray-900">{myOrders.length}</span>
               </div>
               <div className="text-center sm:text-left">
                 <span className="text-[11px] text-gray-500 block uppercase font-medium">SoleCoins</span>
-                <span className="font-anton text-xl md:text-2xl text-primary">{totalSoleCoins.toLocaleString('en-IN')}</span>
+                <span className="text-xl md:text-2xl font-bold tracking-tight text-primary">{totalSoleCoins.toLocaleString('en-IN')}</span>
               </div>
               <div className="text-center sm:text-left">
                 <span className="text-[11px] text-gray-500 block uppercase font-medium">Fit Size</span>
-                <span className="font-anton text-xl md:text-2xl text-gray-900">{fitProfile.size}</span>
+                <span className="text-xl md:text-2xl font-bold tracking-tight text-gray-900">{fitProfile.size}</span>
               </div>
             </div>
           </div>
@@ -945,7 +980,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
             {activeTab === 'orders' && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between mb-1">
-                  <h2 className="font-anton text-xl md:text-2xl text-gray-900 uppercase tracking-wide">
+                  <h2 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight">
                     Recent Footwear Orders
                   </h2>
                   <span className="text-xs text-gray-500">
@@ -1059,6 +1094,39 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                           </>
                         )}
 
+                        {(() => {
+                          const earnedOrPending =
+                            ord.coinsEarned && ord.coinsEarned > 0
+                              ? ord.coinsEarned
+                              : calculateEligibleEarnCoins(ord.totalAmount, ord.shippingFee);
+                          const hasCoinActivity =
+                            (ord.coinsDiscount ?? 0) > 0 || (!isCancelled && earnedOrPending > 0);
+                          if (!hasCoinActivity) return null;
+                          return (
+                            <div className="flex flex-wrap items-center gap-2 mb-3 text-[11px]">
+                              {!isCancelled && earnedOrPending > 0 && (
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-semibold border ${
+                                    ord.paymentStatus === 'PAID'
+                                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                                  }`}
+                                >
+                                  <Icon name="loyalty" className="w-3 h-3" />
+                                  {ord.paymentStatus === 'PAID'
+                                    ? `+${earnedOrPending} SoleCoins earned`
+                                    : `+${earnedOrPending} SoleCoins pending delivery`}
+                                </span>
+                              )}
+                              {(ord.coinsDiscount ?? 0) > 0 && (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-semibold bg-gray-100 text-gray-700 border border-gray-200">
+                                  Used −{ord.coinsRedeemed} SoleCoins ({formatINR(ord.coinsDiscount ?? 0)} off)
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
+
                         {/* Order Items */}
                         <div className="space-y-3">
                           {ord.items.map((item, idx) => (
@@ -1129,7 +1197,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <h2 className="font-anton text-xl md:text-2xl text-gray-900 uppercase tracking-wide">
+                    <h2 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight">
                       My Wishlist
                     </h2>
                     <p className="text-xs text-gray-500 mt-0.5">
@@ -1236,7 +1304,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <h2 className="font-anton text-xl md:text-2xl text-gray-900 uppercase tracking-wide">
+                    <h2 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight">
                       Saved Delivery Addresses
                     </h2>
                     <p className="text-xs text-gray-500 mt-0.5">
@@ -1351,7 +1419,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
             {activeTab === 'sizes' && (
               <div className="space-y-6">
                 <div>
-                  <h2 className="font-anton text-xl md:text-2xl text-gray-900 uppercase tracking-wide">
+                  <h2 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight">
                     My Footwear Size & Fit Profile
                   </h2>
                   <p className="text-xs text-gray-500 mt-0.5">
@@ -1538,45 +1606,124 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
             {activeTab === 'wallet' && (
               <div className="space-y-6">
                 <div>
-                  <h2 className="font-anton text-xl md:text-2xl text-gray-900 uppercase tracking-wide">
+                  <h2 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight">
                     CraftYourSole Club Wallet
                   </h2>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    Earn 5% back in SoleCoins on every footwear order.
+                    Earn 5% back in SoleCoins on every footwear order and redeem them directly at checkout.
                   </p>
                 </div>
 
                 <div>
                   {/* Balance Card */}
                   <div className="bg-gradient-to-br from-gray-900 via-gray-950 to-primary text-white rounded-3xl p-6 shadow-md relative overflow-hidden flex flex-col justify-between">
-                    <div>
-                      <span className="text-xs text-white/70 uppercase tracking-wider font-semibold">
-                        Available Store Credits
-                      </span>
-                      <div className="font-anton text-4xl text-white mt-1">
-                        {formatINR(totalSoleCoins)}.00
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                      <div>
+                        <span className="text-xs text-white/70 uppercase tracking-wider font-semibold">
+                          Available Store Credits
+                        </span>
+                        <div className="text-4xl font-bold tracking-tight text-white mt-1">
+                          {formatINR(totalSoleCoins)}.00
+                        </div>
+                        <p className="text-xs text-white/80 mt-2">
+                          Equivalent to {totalSoleCoins.toLocaleString('en-IN')} SoleCoins (1 coin = ₹1).
+                        </p>
                       </div>
-                      <p className="text-xs text-white/80 mt-2">
-                        Equivalent to {totalSoleCoins.toLocaleString('en-IN')} SoleCoins (1 coin = ₹1).
-                      </p>
-                    </div>
-                    <button
-                      onClick={handleHome}
-                      className="mt-5 bg-white text-gray-900 text-xs font-bold px-4 py-2.5 rounded-xl hover:bg-gray-100 transition-colors cursor-pointer w-fit"
-                    >
-                      Shop Footwear to Earn Coins →
-                    </button>
-                  </div>
 
+                      <div className="grid grid-cols-3 gap-3 sm:text-right">
+                        <div className="rounded-2xl bg-white/10 px-3 py-2 backdrop-blur-xs">
+                          <span className="text-[10px] uppercase tracking-wider text-white/70 block">Pending</span>
+                          <span className="text-sm font-bold text-amber-300">
+                            +{rewards.pendingCoins.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="rounded-2xl bg-white/10 px-3 py-2 backdrop-blur-xs">
+                          <span className="text-[10px] uppercase tracking-wider text-white/70 block">Earned</span>
+                          <span className="text-sm font-bold text-emerald-300">
+                            {rewards.lifetimeEarned.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="rounded-2xl bg-white/10 px-3 py-2 backdrop-blur-xs">
+                          <span className="text-[10px] uppercase tracking-wider text-white/70 block">Redeemed</span>
+                          <span className="text-sm font-bold text-white">
+                            {rewards.lifetimeRedeemed.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-5 flex flex-wrap items-center gap-3">
+                      <button
+                        onClick={totalSoleCoins > 0 ? handleCart : handleHome}
+                        className="bg-white text-gray-900 text-xs font-bold px-4 py-2.5 rounded-xl hover:bg-gray-100 transition-colors cursor-pointer w-fit"
+                      >
+                        {totalSoleCoins > 0 ? 'Redeem Coins at Checkout →' : 'Shop Footwear to Earn Coins →'}
+                      </button>
+                      {rewards.pendingCoins > 0 && (
+                        <span className="text-xs text-amber-200">
+                          +{rewards.pendingCoins} coins from active COD orders unlock upon delivery.
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
                 {/* Coin History */}
                 <div className="bg-white rounded-2xl border border-gray-200/80 p-6 shadow-xs">
-                  <h4 className="font-bold text-gray-900 text-sm mb-3">Rewards Activity History</h4>
-                  <div className="py-8 text-center text-xs text-gray-400">
-                    <Icon name="card" className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                    <p className="font-bold text-gray-700">No Reward Transactions Yet</p>
+                  <div className="flex items-center justify-between mb-4">
+                    <h4 className="font-bold text-gray-900 text-sm">Rewards Activity History</h4>
+                    {rewards.transactions.length > 0 && (
+                      <span className="text-xs text-gray-400">
+                        {rewards.transactions.length} {rewards.transactions.length === 1 ? 'entry' : 'entries'}
+                      </span>
+                    )}
                   </div>
+
+                  {rewardsLoading ? (
+                    <div className="space-y-2.5">
+                      {[1, 2, 3].map((n) => (
+                        <div key={n} className="h-12 rounded-xl bg-gray-100 animate-pulse" />
+                      ))}
+                    </div>
+                  ) : rewards.transactions.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-gray-400">
+                      <Icon name="card" className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                      <p className="font-bold text-gray-700">No Reward Transactions Yet</p>
+                      <p className="mt-1 text-gray-400">
+                        {rewards.pendingCoins > 0
+                          ? `You have +${rewards.pendingCoins} SoleCoins pending delivery.`
+                          : 'Complete an order to earn 5% back in SoleCoins.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <ul className="divide-y divide-gray-100">
+                      {rewards.transactions.map((tx) => {
+                        const isCredit = tx.coins > 0;
+                        return (
+                          <li key={tx.id} className="py-3 flex items-center justify-between gap-4">
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-semibold text-gray-900 truncate">
+                                {tx.description}
+                              </p>
+                              <p className="text-[11px] text-gray-400 mt-0.5">
+                                {formatDate(tx.createdAt)}
+                                {tx.orderNumber ? ` · Order #${tx.orderNumber}` : ''}
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 text-xs sm:text-sm font-bold px-2.5 py-1 rounded-full ${
+                                isCredit
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {isCredit ? `+${tx.coins}` : tx.coins} coins
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </div>
               </div>
             )}
@@ -1585,7 +1732,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
             {activeTab === 'settings' && (
               <div className="bg-white rounded-2xl border border-gray-200/80 p-6 shadow-xs space-y-6">
                 <div>
-                  <h2 className="font-anton text-xl md:text-2xl text-gray-900 uppercase tracking-wide mb-1">
+                  <h2 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight mb-1">
                     Account Details &amp; Communication
                   </h2>
                   <p className="text-xs text-gray-500">
@@ -1775,7 +1922,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 <span className="text-[10px] font-bold text-primary uppercase tracking-wider block">
                   36-Hour Doorstep Fit Guarantee (Exchange Only)
                 </span>
-                <h3 id="exchange-title" className="font-anton text-xl text-gray-900 uppercase">
+                <h3 id="exchange-title" className="text-xl font-bold text-gray-900 tracking-tight">
                   Size Exchange for #{exchangeOrder.orderNumber}
                 </h3>
               </div>
@@ -1927,7 +2074,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                 <span className="text-[10px] font-bold text-primary uppercase tracking-wider block">
                   Tax Invoice / Receipt
                 </span>
-                <h3 id="invoice-title" className="font-anton text-xl text-gray-900 uppercase">
+                <h3 id="invoice-title" className="text-xl font-bold text-gray-900 tracking-tight">
                   Order #{invoiceOrder.orderNumber}
                 </h3>
               </div>

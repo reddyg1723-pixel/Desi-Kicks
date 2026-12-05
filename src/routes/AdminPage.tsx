@@ -46,6 +46,7 @@ import { AdminSidebar } from './admin/AdminSidebar';
 import { AdminHeader } from './admin/AdminHeader';
 import { DashboardSection } from './admin/DashboardSection';
 import { CatalogSection } from './admin/CatalogSection';
+import { CategoriesSection } from './admin/CategoriesSection';
 import { OrdersSection } from './admin/OrdersSection';
 import { DeliverySection } from './admin/DeliverySection';
 import { BannersSection } from './admin/BannersSection';
@@ -358,6 +359,7 @@ export function AdminPage() {
   const activeSection: AdminSection = useMemo(() => {
     const path = location.pathname.toLowerCase();
     if (path.includes('/admin/products') || path.includes('/admin/catalog')) return 'catalog';
+    if (path.includes('/admin/categories')) return 'categories';
     if (path.includes('/admin/orders')) return 'orders';
     if (path.includes('/admin/delivery')) return 'delivery';
     if (path.includes('/admin/returns')) return 'returns';
@@ -776,6 +778,7 @@ export function AdminPage() {
   const allNavItems: (AdminNavItem & { allowed: boolean })[] = [
     { id: 'dashboard', label: 'Dashboard', icon: 'briefcase', path: '/admin/dashboard', allowed: can('dashboard.view') },
     { id: 'catalog', label: 'Products', icon: 'running', path: '/admin/products', count: products.length, allowed: can('catalog.manage') },
+    { id: 'categories', label: 'Categories', icon: 'category', path: '/admin/categories', allowed: can('catalog.manage') || can('footer.manage') || access.isSuper },
     { id: 'orders', label: 'Orders', icon: 'shopping_bag', path: '/admin/orders', count: orders.length, allowed: canViewOrders },
     { id: 'delivery', label: 'Delivery Charges', icon: 'truck', path: '/admin/delivery', allowed: can('orders.manage') || can('footer.manage') || access.isSuper },
     { id: 'returns', label: 'Size Exchanges (36h)', icon: 'package', path: '/admin/returns', allowed: can('returns.manage') },
@@ -900,6 +903,14 @@ export function AdminPage() {
               )}
             />
             <Route path="catalog" element={<Navigate to="/admin/products" replace />} />
+            <Route
+              path="categories"
+              element={guard(
+                can('catalog.manage') || can('footer.manage') || access.isSuper,
+                'Categories',
+                <CategoriesSection showToast={showToast} />
+              )}
+            />
             <Route
               path="orders"
               element={guard(
