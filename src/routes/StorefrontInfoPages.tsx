@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { SeoHead } from '../components/SeoHead';
 import { Icon } from '../components/ui/Icon';
 import { SizeGuidePanel } from '../components/SizeGuidePanel';
 import { SITE_NAME, SITE_URL, SUPPORT_EMAIL } from '../constants/site';
+import { getFaqsFromSupabase, isSupabaseConfigured } from '../lib/supabase';
+import type { FaqItem } from '../types/faq';
 
 interface PageShellProps {
   badge: string;
@@ -419,6 +421,14 @@ export function ContactPage() {
                   <strong className="text-gray-900">Coverage:</strong> Pan-India Online Storefront
                 </p>
               </div>
+              <div className="pt-2 border-t border-gray-200/80">
+                <Link
+                  to="/faqs"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline"
+                >
+                  <span>Browse Frequently Asked Questions (FAQs) →</span>
+                </Link>
+              </div>
             </div>
           </div>
 
@@ -634,6 +644,219 @@ export function TermsPage() {
               .
             </p>
           </section>
+        </div>
+      </InfoPageShell>
+    </>
+  );
+}
+
+function readLocalActiveFaqs(): FaqItem[] {
+  try {
+    const raw = localStorage.getItem('craftyoursole_faqs');
+    const parsed = raw ? (JSON.parse(raw) as FaqItem[]) : [];
+    return Array.isArray(parsed) ? parsed.filter((f) => f.isActive !== false) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function FaqsPage() {
+  const [faqs, setFaqs] = useState<FaqItem[]>(() => (isSupabaseConfigured ? [] : readLocalActiveFaqs()));
+  const [loading, setLoading] = useState(isSupabaseConfigured);
+  const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [openId, setOpenId] = useState<string | null>(() => {
+    if (isSupabaseConfigured) return null;
+    return readLocalActiveFaqs()[0]?.id ?? null;
+  });
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let mounted = true;
+
+    getFaqsFromSupabase(false)
+      .then((res) => {
+        if (!mounted) return;
+        setFaqs(res.items);
+        if (res.items[0]) setOpenId(res.items[0].id);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const categories = useMemo(() => {
+    const unique = Array.from(new Set(faqs.map((f) => f.category).filter(Boolean)));
+    return ['All', ...unique];
+  }, [faqs]);
+
+  const filteredFaqs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return faqs.filter((item) => {
+      const matchCat = selectedCategory === 'All' || item.category === selectedCategory;
+      const matchQuery =
+        !q ||
+        item.question.toLowerCase().includes(q) ||
+        item.answer.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q);
+      return matchCat && matchQuery;
+    });
+  }, [faqs, selectedCategory, search]);
+
+  const faqJsonLd = useMemo(() => {
+    if (faqs.length === 0) return undefined;
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: faqs.map((f) => ({
+        '@type': 'Question',
+        name: f.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: f.answer,
+        },
+      })),
+    };
+  }, [faqs]);
+
+  return (
+    <>
+      <SeoHead
+        title={`Frequently Asked Questions (FAQs) | ${SITE_NAME}`}
+        description="Answers to common questions about CraftYourSole UK shoe sizing, pan-India shipping, Cash on Delivery, 36-hour doorstep size exchanges, and footwear care."
+        canonicalPath="/faqs"
+        jsonLd={faqJsonLd}
+      />
+      <InfoPageShell
+        badge="Help Center"
+        title="Frequently Asked Questions"
+        subtitle="Quick answers on UK sizing, pan-India shipping, Cash on Delivery, leather care, and our 36-hour doorstep size exchange."
+        breadcrumb="FAQs"
+      >
+        {/* Search & Category Filter */}
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+          <div className="relative flex-1 max-w-md">
+            <Icon
+              name="search"
+              className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2"
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search questions (sizing, exchange, COD...)"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm focus:outline-none focus:border-primary"
+            />
+          </div>
+
+          {categories.length > 2 && (
+            <div className="flex flex-wrap gap-2">
+              {categories.map((cat) => {
+                const active = selectedCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                      active
+                        ? 'bg-primary text-white'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Accordion List */}
+        {loading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-16 rounded-2xl bg-gray-100 animate-pulse" />
+            ))}
+          </div>
+        ) : filteredFaqs.length === 0 ? (
+          <div className="p-8 sm:p-12 rounded-2xl border border-gray-200 bg-gray-50 text-center space-y-3">
+            <p className="text-sm font-bold text-gray-900">
+              {faqs.length === 0 ? 'No FAQs published yet' : 'No matching questions found'}
+            </p>
+            <p className="text-xs sm:text-sm text-gray-600 max-w-md mx-auto">
+              {faqs.length === 0
+                ? 'Still have a question about sizing, orders, or materials? Reach out to our team directly.'
+                : 'Try another search term or view all categories.'}
+            </p>
+            <Link
+              to="/contact"
+              className="inline-block px-5 py-2.5 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-xs font-bold uppercase tracking-wider transition-colors"
+            >
+              Contact Support
+            </Link>
+          </div>
+        ) : (
+          <div className="divide-y divide-gray-200 rounded-2xl border border-gray-200 overflow-hidden bg-white">
+            {filteredFaqs.map((item) => {
+              const isOpen = openId === item.id;
+              return (
+                <div key={item.id} className="transition-colors">
+                  <button
+                    type="button"
+                    onClick={() => setOpenId(isOpen ? null : item.id)}
+                    aria-expanded={isOpen}
+                    className="w-full px-5 py-4 text-left flex items-start justify-between gap-4 hover:bg-gray-50/80 transition-colors cursor-pointer"
+                  >
+                    <div className="space-y-1">
+                      <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-primary">
+                        {item.category}
+                      </span>
+                      <h2 className="text-sm sm:text-base font-bold text-gray-900">
+                        {item.question}
+                      </h2>
+                    </div>
+                    <span
+                      className={`mt-1 shrink-0 w-7 h-7 rounded-full border border-gray-200 flex items-center justify-center text-gray-600 transition-transform ${
+                        isOpen ? 'rotate-180 bg-primary text-white border-primary' : 'bg-white'
+                      }`}
+                    >
+                      <Icon name="chevron_right" className="w-4 h-4 rotate-90" />
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <div className="px-5 pb-5 text-xs sm:text-sm text-gray-600 leading-relaxed whitespace-pre-line">
+                      {item.answer}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Still need help CTA */}
+        <div className="p-5 sm:p-6 rounded-2xl border border-gray-200 bg-gray-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="font-bold text-sm sm:text-base text-gray-900">Still have questions?</h2>
+            <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
+              Write to{' '}
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="text-primary font-semibold hover:underline">
+                {SUPPORT_EMAIL}
+              </a>{' '}
+              or send us a message directly.
+            </p>
+          </div>
+          <Link
+            to="/contact"
+            className="shrink-0 px-5 py-2.5 rounded-xl bg-primary hover:bg-[#5E0018] text-white text-xs font-bold uppercase tracking-wider transition-colors w-fit"
+          >
+            Contact Us →
+          </Link>
         </div>
       </InfoPageShell>
     </>

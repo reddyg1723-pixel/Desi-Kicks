@@ -44,6 +44,7 @@ const urls = [
     priority: '0.9',
   })),
   { loc: `${SITE_URL}/size-guide`, changefreq: 'monthly', priority: '0.7' },
+  { loc: `${SITE_URL}/faqs`, changefreq: 'weekly', priority: '0.7' },
   { loc: `${SITE_URL}/about`, changefreq: 'monthly', priority: '0.7' },
   { loc: `${SITE_URL}/authenticity`, changefreq: 'monthly', priority: '0.7' },
   { loc: `${SITE_URL}/shipping-policy`, changefreq: 'monthly', priority: '0.7' },

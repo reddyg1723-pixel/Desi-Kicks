@@ -61,6 +61,7 @@ export const DEFAULT_FOOTER_CONTENT: FooterContent = {
   supportHeading: 'Help',
   supportLinks: [
     { label: 'Track your order', path: '/track-order' },
+    { label: 'FAQs', path: '/faqs' },
     { label: 'Shipping', path: '/shipping-policy' },
     { label: 'Size exchange', path: '/returns-exchange' },
     { label: 'Size guide', path: '/size-guide' },

@@ -22,6 +22,7 @@ export type AdminPermission =
   | 'coupons.manage'
   | 'banners.manage'
   | 'footer.manage'
+  | 'faqs.manage'
   | 'finance.view'
   | 'finance.expenses'
   | 'security.view'
@@ -45,6 +46,7 @@ export const ADMIN_PERMISSIONS: AdminPermissionInfo[] = [
   { id: 'coupons.manage', group: 'Content', label: 'Coupons', description: 'Create and edit discount coupons.' },
   { id: 'banners.manage', group: 'Content', label: 'Hero banners', description: 'Manage the hero banners on Home, All collections, Men, Women, Kids and Login.' },
   { id: 'footer.manage', group: 'Content', label: 'Footer CMS', description: 'Edit footer links and content.' },
+  { id: 'faqs.manage', group: 'Content', label: 'FAQs', description: 'Add, edit and reorder storefront FAQ questions and answers.' },
   { id: 'finance.view', group: 'Finance', label: 'Finance: view reports', description: 'Revenue, profit & loss, COD/prepaid and GST reports.' },
   { id: 'finance.expenses', group: 'Finance', label: 'Finance: record expenses', description: 'Add, edit and delete expense entries.' },
   { id: 'security.view', group: 'Security', label: 'Security: view logs', description: 'See audit logs, login history and fraud alerts.' },

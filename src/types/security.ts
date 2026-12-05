@@ -4,6 +4,7 @@ export type AuditActionType =
   | 'BANNER_UPDATE'
   | 'COUPON_MUTATION'
   | 'FOOTER_UPDATE'
+  | 'FAQ_MUTATION'
   | 'SECURITY_SETTINGS'
   | 'SYSTEM_CONFIG'
   | 'AUTH_EVENT';
@@ -14,6 +15,7 @@ export type AuditEntityType =
   | 'coupon'
   | 'banner'
   | 'footer'
+  | 'faq'
   | 'settings'
   | 'auth'
   | 'system';

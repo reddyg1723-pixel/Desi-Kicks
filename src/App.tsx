@@ -15,6 +15,7 @@ import {
   AboutPage,
   AuthenticityPage,
   ContactPage,
+  FaqsPage,
   PrivacyPolicyPage,
   ReturnsExchangePage,
   ShippingPolicyPage,
@@ -156,6 +157,8 @@ function App() {
                                 <Route path="/products/:slug" element={<ProductDetailPage />} />
                                 <Route path="/product/:slug" element={<ProductDetailPage />} />
                                 <Route path="/about" element={<AboutPage />} />
+                                <Route path="/faqs" element={<FaqsPage />} />
+                                <Route path="/faq" element={<FaqsPage />} />
                                 <Route path="/size-guide" element={<SizeGuidePage />} />
                                 <Route path="/shipping-policy" element={<ShippingPolicyPage />} />
                                 <Route path="/returns-exchange" element={<ReturnsExchangePage />} />

@@ -10,6 +10,7 @@ export type AdminSection =
   | 'coupons'
   | 'banners'
   | 'footer'
+  | 'faqs'
   | 'finance'
   | 'security'
   | 'team'

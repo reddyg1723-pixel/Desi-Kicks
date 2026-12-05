@@ -3,6 +3,7 @@ import type { Order, OrderItem } from '../types/order';
 import type { Product, NewProductInput, ProductGender } from '../types/product';
 import type { HeroSlide } from '../context/HeroContext';
 import type { FooterContent } from '../types/footer';
+import type { FaqItem, NewFaqInput } from '../types/faq';
 import { sanitizeDeliverySettings, type DeliverySettings } from '../types/delivery';
 
 export interface AdminCoupon {
@@ -1393,5 +1394,141 @@ export async function getFraudBlocklistFromSupabase(): Promise<unknown[]> {
     return data || [];
   } catch {
     return [];
+  }
+}
+
+// ─── FAQS ───────────────────────────────────────────────────────────────────
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapFaqRow(row: any): FaqItem {
+  return {
+    id: String(row.id),
+    question: String(row.question || ''),
+    answer: String(row.answer || ''),
+    category: String(row.category || 'General'),
+    displayOrder: Number(row.display_order ?? 1),
+    isActive: row.is_active !== false,
+    createdAt: String(row.created_at || new Date().toISOString()),
+    updatedAt: String(row.updated_at || row.created_at || new Date().toISOString()),
+  };
+}
+
+function isMissingFaqTableError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  if (error.code === '42P01' || error.code === 'PGRST205') return true;
+  return /relation .*faqs.* does not exist|could not find the table/i.test(error.message || '');
+}
+
+/**
+ * Fetch storefront FAQs from Supabase `faqs` table.
+ */
+export async function getFaqsFromSupabase(
+  includeInactive = false
+): Promise<{ items: FaqItem[]; tableReady: boolean; error?: string }> {
+  if (!supabase) {
+    return { items: [], tableReady: false, error: 'Supabase client is not configured.' };
+  }
+  try {
+    let query = supabase
+      .from('faqs')
+      .select('*')
+      .order('display_order', { ascending: true })
+      .order('created_at', { ascending: true });
+
+    if (!includeInactive) {
+      query = query.eq('is_active', true);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      if (isMissingFaqTableError(error)) {
+        return { items: [], tableReady: false, error: error.message };
+      }
+      return { items: [], tableReady: true, error: error.message };
+    }
+    return { items: (data || []).map(mapFaqRow), tableReady: true };
+  } catch (err) {
+    return {
+      items: [],
+      tableReady: true,
+      error: err instanceof Error ? err.message : 'Failed to load FAQs',
+    };
+  }
+}
+
+/**
+ * Create a new FAQ item in Supabase.
+ */
+export async function createFaqInSupabase(
+  input: NewFaqInput
+): Promise<{ item: FaqItem | null; error?: string }> {
+  if (!supabase) return { item: null, error: 'Supabase is not configured.' };
+  try {
+    const { data, error } = await supabase
+      .from('faqs')
+      .insert({
+        question: input.question.trim(),
+        answer: input.answer.trim(),
+        category: (input.category || 'General').trim() || 'General',
+        display_order: input.displayOrder ?? 1,
+        is_active: input.isActive ?? true,
+      })
+      .select()
+      .single();
+
+    if (error || !data) {
+      return { item: null, error: error?.message || 'Unable to create FAQ.' };
+    }
+    return { item: mapFaqRow(data) };
+  } catch (err) {
+    return { item: null, error: err instanceof Error ? err.message : 'Unable to create FAQ.' };
+  }
+}
+
+/**
+ * Update an existing FAQ item in Supabase.
+ */
+export async function updateFaqInSupabase(
+  id: string,
+  updates: Partial<NewFaqInput>
+): Promise<{ item: FaqItem | null; error?: string }> {
+  if (!supabase) return { item: null, error: 'Supabase is not configured.' };
+  try {
+    const payload: Record<string, unknown> = {};
+    if (updates.question !== undefined) payload.question = updates.question.trim();
+    if (updates.answer !== undefined) payload.answer = updates.answer.trim();
+    if (updates.category !== undefined) payload.category = updates.category.trim() || 'General';
+    if (updates.displayOrder !== undefined) payload.display_order = updates.displayOrder;
+    if (updates.isActive !== undefined) payload.is_active = updates.isActive;
+
+    const { data, error } = await supabase
+      .from('faqs')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error || !data) {
+      return { item: null, error: error?.message || 'Unable to update FAQ.' };
+    }
+    return { item: mapFaqRow(data) };
+  } catch (err) {
+    return { item: null, error: err instanceof Error ? err.message : 'Unable to update FAQ.' };
+  }
+}
+
+/**
+ * Delete an FAQ item from Supabase.
+ */
+export async function deleteFaqFromSupabase(
+  id: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  try {
+    const { error } = await supabase.from('faqs').delete().eq('id', id);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Unable to delete FAQ.' };
   }
 }

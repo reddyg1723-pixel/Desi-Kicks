@@ -44,6 +44,8 @@ export function AdminHeader({
                     ? 'Coupons & Promotions'
                     : activeSection === 'footer'
                       ? 'Footer & Navigation CMS'
+                      : activeSection === 'faqs'
+                        ? 'FAQs & Help Center'
                       : activeSection === 'security'
                         ? 'Security & Audit Controls'
                         : activeSection === 'finance'
@@ -63,6 +65,7 @@ export function AdminHeader({
           {activeSection === 'coupons' && 'Manage promotional discount codes & minimum order rules'}
           {activeSection === 'banners' && `${heroSlidesCount} banners (${activeHeroSlidesCount} live on homepage)`}
           {activeSection === 'footer' && 'Live edit footer navigation, links, social profiles, and legal disclaimers'}
+          {activeSection === 'faqs' && 'Add, edit, reorder, and publish customer FAQ questions & answers'}
           {activeSection === 'security' && 'Merchant audit trails, 2FA guard, session monitor, fraud engine & database recovery'}
           {activeSection === 'finance' && 'Revenue, profit & loss, COD/prepaid tracking, GST and expense logs'}
           {activeSection === 'team' && 'Invite admins and choose what each person can access'}

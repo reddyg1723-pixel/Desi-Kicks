@@ -186,6 +186,21 @@ CREATE TABLE IF NOT EXISTS public.fraud_blocklist (
 
 CREATE INDEX IF NOT EXISTS idx_fraud_blocklist_type_val ON public.fraud_blocklist(type, value);
 
+-- 11B. FAQS TABLE (Storefront Frequently Asked Questions)
+CREATE TABLE IF NOT EXISTS public.faqs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'General',
+    display_order INTEGER NOT NULL DEFAULT 1,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_faqs_active_order ON public.faqs(is_active, display_order, created_at);
+CREATE INDEX IF NOT EXISTS idx_faqs_category ON public.faqs(category);
+
 -- 12. ENABLE ROW LEVEL SECURITY (RLS)
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.product_variants ENABLE ROW LEVEL SECURITY;
@@ -197,6 +212,7 @@ ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.login_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fraud_blocklist ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.faqs ENABLE ROW LEVEL SECURITY;
 
 -- 9. RLS POLICIES (Safe for re-running)
 
@@ -302,6 +318,18 @@ CREATE POLICY "Allow manage fraud_blocklist"
     USING (true)
     WITH CHECK (true);
 
+-- FAQs Policies: Public can read active FAQs, Admins can manage
+DROP POLICY IF EXISTS "Allow public read on faqs" ON public.faqs;
+CREATE POLICY "Allow public read on faqs"
+    ON public.faqs FOR SELECT
+    USING (true);
+
+DROP POLICY IF EXISTS "Allow manage faqs" ON public.faqs;
+CREATE POLICY "Allow manage faqs"
+    ON public.faqs FOR ALL
+    USING (true)
+    WITH CHECK (true);
+
 -- Seed Default Footer Settings
 INSERT INTO public.site_settings (key, value)
 VALUES (
@@ -330,6 +358,7 @@ VALUES (
         "supportHeading": "Customer Support",
         "supportLinks": [
             { "label": "Track Your Order", "path": "/track-order" },
+            { "label": "FAQs", "path": "/faqs" },
             { "label": "Shipping & Dispatch Policy", "path": "/shipping-policy" },
             { "label": "36-Hour Doorstep Size Exchange", "path": "/returns-exchange" },
             { "label": "Indian & UK Size Guide", "path": "/size-guide" },
