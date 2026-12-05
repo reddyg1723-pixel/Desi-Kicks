@@ -17,7 +17,11 @@ import {
   getCustomerRewardsFromSupabase,
   isSupabaseConfigured,
 } from '../lib/supabase';
-import { createNimbusPostOrder } from '../services/nimbuspost';
+import {
+  createNimbusPostOrder,
+  checkPincodeServiceability,
+  type PincodeServiceabilityResult,
+} from '../services/nimbuspost';
 import {
   initiateCashfreeCheckout,
   isCashfreeConfigured,
@@ -516,6 +520,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
   const totalSaved = totalSavings + couponDiscount + coinsDiscount;
   const estimatedEarnCoins = calculateEligibleEarnCoins(finalTotal, shippingFee);
   const [addressErrors, setAddressErrors] = useState<Partial<Record<keyof ShippingAddressForm, string>>>({});
+  const [pincodeResult, setPincodeResult] = useState<PincodeServiceabilityResult | null>(null);
+  const [checkingPincode, setCheckingPincode] = useState(false);
   const [stockError, setStockError] = useState('');
   const [orderError, setOrderError] = useState('');
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
@@ -526,8 +532,49 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
   const updateField = (name: keyof ShippingAddressForm, raw: string) => {
     const value = name === 'phone' || name === 'pincode' ? raw.replace(/\D/g, '') : raw;
     setAddressForm((prev) => ({ ...prev, [name]: value }));
+    if (name === 'pincode') {
+      setPincodeResult(null);
+    }
     if (addressErrors[name]) setAddressErrors((prev) => ({ ...prev, [name]: undefined }));
   };
+
+  useEffect(() => {
+    const cleanPin = addressForm.pincode.trim();
+    if (!/^[1-9]\d{5}$/.test(cleanPin)) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setCheckingPincode(true);
+      checkPincodeServiceability(cleanPin)
+        .then((res) => {
+          if (cancelled) return;
+          setPincodeResult(res);
+          if (!res.valid || !res.serviceable) {
+            setAddressErrors((prev) => ({ ...prev, pincode: res.message }));
+          } else {
+            setAddressErrors((prev) => ({ ...prev, pincode: undefined }));
+            setAddressForm((prev) => {
+              const matchedState = res.state
+                ? INDIAN_STATES.find((s) => s.toLowerCase() === res.state!.toLowerCase()) || res.state
+                : '';
+              return {
+                ...prev,
+                city: prev.city.trim() ? prev.city : res.city || prev.city,
+                state: prev.state.trim() ? prev.state : matchedState || prev.state,
+              };
+            });
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setCheckingPincode(false);
+        });
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [addressForm.pincode]);
 
   const handleGoogleSignIn = async () => {
     try {
@@ -558,7 +605,11 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
     if (addressForm.street.trim().length < 5) errors.street = 'Enter your house number, building and street';
     if (!addressForm.city.trim()) errors.city = 'Enter your city';
     if (!addressForm.state) errors.state = 'Select your state';
-    if (!/^\d{6}$/.test(addressForm.pincode)) errors.pincode = 'Enter a valid 6-digit PIN code';
+    if (!/^[1-9]\d{5}$/.test(addressForm.pincode)) {
+      errors.pincode = 'Enter a valid 6-digit Indian PIN code';
+    } else if (pincodeResult && (!pincodeResult.valid || !pincodeResult.serviceable)) {
+      errors.pincode = pincodeResult.message;
+    }
     setAddressErrors(errors);
     const first = Object.keys(errors)[0];
     if (first) document.getElementById(`checkout-${first}`)?.focus();
@@ -751,6 +802,20 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
 
     setIsPlacingOrder(true);
     try {
+      const verifiedPin = await checkPincodeServiceability(addressForm.pincode);
+      setPincodeResult(verifiedPin);
+      if (!verifiedPin.valid || !verifiedPin.serviceable) {
+        setAddressErrors((prev) => ({ ...prev, pincode: verifiedPin.message }));
+        document.getElementById('checkout-pincode')?.focus();
+        return;
+      }
+      if (paymentOption === 'cod' && !(finalTotal === 0 && coinsDiscount > 0) && !verifiedPin.codAvailable) {
+        setOrderError(
+          `Cash on Delivery is not available for PIN code ${verifiedPin.pincode}. Please select Pay Online.`
+        );
+        return;
+      }
+
       if (coinsRedeemed > 0 && isSupabaseConfigured) {
         const latestRewards = await getCustomerRewardsFromSupabase({
           email: addressForm.email.trim(),
@@ -1347,7 +1412,18 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
                     <legend className="mb-4 text-base font-semibold text-gray-900">Delivery address</legend>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <Field label="House no., building, street, area" name="street" autoComplete="street-address" value={addressForm.street} error={addressErrors.street} onChange={updateField} className="sm:col-span-2" />
-                      <Field label="PIN code" name="pincode" inputMode="numeric" autoComplete="postal-code" maxLength={6} value={addressForm.pincode} error={addressErrors.pincode} onChange={updateField} />
+                      <div>
+                        <Field label="PIN code" name="pincode" inputMode="numeric" autoComplete="postal-code" maxLength={6} value={addressForm.pincode} error={addressErrors.pincode} onChange={updateField} />
+                        {checkingPincode && (
+                          <p className="mt-1 text-[11px] text-gray-500">Verifying PIN code serviceability…</p>
+                        )}
+                        {!checkingPincode && pincodeResult?.valid && pincodeResult.serviceable && !addressErrors.pincode && (
+                          <p className="mt-1 text-[11px] font-medium text-emerald-700">
+                            ✓ Delivers{pincodeResult.city ? ` to ${pincodeResult.city}` : ''} (~{pincodeResult.etaDays || 4} days
+                            {pincodeResult.codAvailable ? ' · COD available' : ' · Prepaid only'})
+                          </p>
+                        )}
+                      </div>
                       <Field label="City" name="city" autoComplete="address-level2" value={addressForm.city} error={addressErrors.city} onChange={updateField} />
                       <div className="sm:col-span-2">
                         <label htmlFor="checkout-state" className="mb-1.5 block text-xs font-medium text-gray-700">State</label>

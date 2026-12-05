@@ -13,6 +13,7 @@ import { SAMPLE_PRODUCT_REVIEWS } from '../constants/productReviews';
 import { SizeGuidePanel } from '../components/SizeGuidePanel';
 import { inferSizeGuideCategory } from '../constants/sizeGuide';
 import { SITE_NAME, SITE_URL } from '../constants/site';
+import { checkPincodeServiceability } from '../services/nimbuspost';
 import type { Product, ProductReview } from '../types/product';
 
 type TabType = 'story' | 'specs' | 'styling' | 'care';
@@ -65,6 +66,7 @@ function ProductDetailContent({ product }: { product: Product }) {
 
   // Pincode checker state
   const [pincode, setPincode] = useState('');
+  const [checkingPincode, setCheckingPincode] = useState(false);
   const [pincodeStatus, setPincodeStatus] = useState<null | { valid: boolean; message: string }>(null);
 
   // Reviews state with localStorage initialization
@@ -138,27 +140,56 @@ function ProductDetailContent({ product }: { product: Product }) {
     }
   };
 
-  const handlePincodeCheck = (e: React.FormEvent) => {
+  const handlePincodeCheck = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{6}$/.test(pincode.trim())) {
-      setPincodeStatus({ valid: false, message: 'Please enter a valid 6-digit Indian PIN code' });
+    const cleanPin = pincode.trim();
+    if (!/^[1-9]\d{5}$/.test(cleanPin)) {
+      setPincodeStatus({
+        valid: false,
+        message: 'Please enter a valid 6-digit Indian PIN code (cannot start with 0).',
+      });
       return;
     }
-    const days = 3 + (parseInt(pincode.slice(-1), 10) % 2);
+
+    setCheckingPincode(true);
+    setPincodeStatus(null);
+    const result = await checkPincodeServiceability(cleanPin);
+    setCheckingPincode(false);
+
+    if (!result.valid || !result.serviceable) {
+      setPincodeStatus({
+        valid: false,
+        message: result.message,
+      });
+      return;
+    }
+
+    const etaDays = result.etaDays ?? 4;
     const date = new Date();
-    date.setDate(date.getDate() + days);
-    const dateStr = date.toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric' });
+    date.setDate(date.getDate() + etaDays);
+    const dateStr = date.toLocaleDateString('en-IN', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    });
+    const locationPart = result.city
+      ? ` to ${result.city}${result.state ? `, ${result.state}` : ''}`
+      : '';
     const deliveryPrefix =
       deliverySettings.standardFee > 0
         ? `Delivery ₹${deliverySettings.standardFee.toLocaleString('en-IN')}${
             deliverySettings.freeDeliveryThreshold > 0
               ? ` (Free above ₹${deliverySettings.freeDeliveryThreshold.toLocaleString('en-IN')})`
               : ''
-          } by ${dateStr}`
-        : `FREE Delivery by ${dateStr}`;
+          }${locationPart} by ${dateStr}`
+        : `FREE Delivery${locationPart} by ${dateStr}`;
+    const codPart = result.codAvailable
+      ? 'Cash on Delivery available'
+      : 'Prepaid only (COD unavailable at this PIN)';
+
     setPincodeStatus({
       valid: true,
-      message: `${deliveryPrefix} • Cash on Delivery & 36-Hr Doorstep Size Exchange`,
+      message: `${deliveryPrefix} • ${codPart} & 36-Hr Doorstep Size Exchange`,
     });
   };
 
@@ -542,13 +573,20 @@ function ProductDetailContent({ product }: { product: Product }) {
                   inputMode="numeric"
                   maxLength={6}
                   value={pincode}
-                  onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) => {
+                    setPincode(e.target.value.replace(/\D/g, ''));
+                    if (pincodeStatus) setPincodeStatus(null);
+                  }}
                   placeholder="Enter PIN code"
                   aria-label="PIN code"
                   className="flex-1 bg-transparent py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none"
                 />
-                <button type="submit" className="py-2 pl-3 text-sm font-semibold text-primary hover:text-primary-dark cursor-pointer">
-                  Check
+                <button
+                  type="submit"
+                  disabled={checkingPincode}
+                  className="py-2 pl-3 text-sm font-semibold text-primary hover:text-primary-dark cursor-pointer disabled:opacity-50"
+                >
+                  {checkingPincode ? 'Checking…' : 'Check'}
                 </button>
               </form>
               {pincodeStatus && (

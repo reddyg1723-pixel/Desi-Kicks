@@ -69,6 +69,23 @@ interface NimbusPostWarehouse {
   display_name?: string;
   status?: string;
   is_primary?: boolean;
+  address?: {
+    pincode?: string | number;
+    city?: string;
+    state?: string;
+  };
+}
+
+export interface PincodeServiceabilityResult {
+  valid: boolean;
+  serviceable: boolean;
+  codAvailable: boolean;
+  pincode: string;
+  city?: string;
+  state?: string;
+  etaDays?: number;
+  courierName?: string;
+  message: string;
 }
 
 function getEnv(): NimbusPostEnv {
@@ -88,6 +105,7 @@ const API_BASE = '/api/nimbuspost';
 
 let cachedWarehouseId: string | null = null;
 let cachedWarehouseKey = '';
+let cachedWarehousePincode: string | null = null;
 
 function getNimbusPostCredentials(): { apiKey: string; apiSecret: string } | null {
   const env = getEnv();
@@ -157,6 +175,10 @@ async function resolveWarehouseId(
     if (match?.warehouse_id) {
       cachedWarehouseId = match.warehouse_id;
       cachedWarehouseKey = cacheKey;
+      const pinStr = match.address?.pincode ? String(match.address.pincode).replace(/\D/g, '') : '';
+      if (/^[1-9]\d{5}$/.test(pinStr)) {
+        cachedWarehousePincode = pinStr;
+      }
       return match.warehouse_id;
     }
   } catch (err) {
@@ -234,6 +256,205 @@ export async function checkNimbusPostStatus(): Promise<NimbusPostConnectionStatu
 export async function verifyNimbusPostConnection(): Promise<boolean> {
   const status = await checkNimbusPostStatus();
   return status.connected;
+}
+
+interface PostalPincodeLookup {
+  knownValid: boolean | null; // null = lookup unavailable/timed out
+  city?: string;
+  state?: string;
+}
+
+async function lookupIndiaPostPincode(pincode: string): Promise<PostalPincodeLookup> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const res = await fetch(`https://api.postalpincode.in/pincode/${pincode}`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return { knownValid: null };
+    const json = await res.json();
+    const entry = Array.isArray(json) ? json[0] : null;
+    if (!entry) return { knownValid: null };
+    if (entry.Status === 'Error') return { knownValid: false };
+    if (entry.Status === 'Success' && Array.isArray(entry.PostOffice) && entry.PostOffice.length > 0) {
+      const po = entry.PostOffice[0];
+      return {
+        knownValid: true,
+        city: po.District || po.Block || po.Name || undefined,
+        state: po.State || undefined,
+      };
+    }
+    return { knownValid: null };
+  } catch {
+    return { knownValid: null };
+  }
+}
+
+interface NimbusServiceabilityEntry {
+  courierDisplayName?: string;
+  courierName?: string;
+  tatDays?: number;
+}
+
+async function queryNimbusServiceability(
+  creds: { apiKey: string; apiSecret: string },
+  pickupPincode: string,
+  deliveryPincode: string,
+  paymentMode: 'prepaid' | 'cod'
+): Promise<{ ok: boolean; available: NimbusServiceabilityEntry[]; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/serviceability`, {
+      method: 'POST',
+      headers: buildAuthHeaders(creds),
+      body: JSON.stringify({
+        pickupPincode,
+        deliveryPincode,
+        paymentMode,
+        packages: [{ weight: 0.9, length: 30, width: 20, height: 12 }],
+      }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json?.success === false) {
+      return {
+        ok: false,
+        available: [],
+        error: json?.error?.detail || json?.message || `HTTP ${res.status}`,
+      };
+    }
+    const available = Array.isArray(json?.data?.available)
+      ? (json.data.available as NimbusServiceabilityEntry[])
+      : [];
+    return { ok: true, available };
+  } catch (err) {
+    return {
+      ok: false,
+      available: [],
+      error: err instanceof Error ? err.message : 'Network error',
+    };
+  }
+}
+
+const pincodeCache = new Map<string, PincodeServiceabilityResult>();
+
+/**
+ * Validate whether a 6-digit string is a real Indian PIN code (via India Post)
+ * and check live courier serviceability, COD support, and ETA via NimbusPost v2.
+ */
+export async function checkPincodeServiceability(
+  rawPincode: string
+): Promise<PincodeServiceabilityResult> {
+  const pincode = rawPincode.replace(/\D/g, '').trim();
+
+  if (!/^[1-9]\d{5}$/.test(pincode)) {
+    return {
+      valid: false,
+      serviceable: false,
+      codAvailable: false,
+      pincode,
+      message: 'Please enter a valid 6-digit Indian PIN code (cannot start with 0).',
+    };
+  }
+
+  const cached = pincodeCache.get(pincode);
+  if (cached) return cached;
+
+  const creds = getNimbusPostCredentials();
+
+  // Resolve warehouse pickup pincode first if NimbusPost credentials are active
+  let pickupPincode = cachedWarehousePincode || '';
+  if (creds && !pickupPincode) {
+    await resolveWarehouseId(creds);
+    pickupPincode = cachedWarehousePincode || '';
+  }
+  if (!/^[1-9]\d{5}$/.test(pickupPincode)) {
+    pickupPincode = '522501';
+  }
+
+  const [postLookup, prepaidRes, codRes] = await Promise.all([
+    lookupIndiaPostPincode(pincode),
+    creds
+      ? queryNimbusServiceability(creds, pickupPincode, pincode, 'prepaid')
+      : Promise.resolve(null),
+    creds
+      ? queryNimbusServiceability(creds, pickupPincode, pincode, 'cod')
+      : Promise.resolve(null),
+  ]);
+
+  if (postLookup.knownValid === false) {
+    const res: PincodeServiceabilityResult = {
+      valid: false,
+      serviceable: false,
+      codAvailable: false,
+      pincode,
+      message: `PIN code ${pincode} does not exist in India Post records. Please check and try again.`,
+    };
+    pincodeCache.set(pincode, res);
+    return res;
+  }
+
+  if (creds && prepaidRes && codRes && (prepaidRes.ok || codRes.ok)) {
+    const combined = [...prepaidRes.available, ...codRes.available];
+    if (combined.length === 0) {
+      const locationSuffix = postLookup.city ? ` (${postLookup.city}, ${postLookup.state})` : '';
+      const res: PincodeServiceabilityResult = {
+        valid: true,
+        serviceable: false,
+        codAvailable: false,
+        pincode,
+        city: postLookup.city,
+        state: postLookup.state,
+        message: `Sorry, delivery is currently unavailable for PIN ${pincode}${locationSuffix}.`,
+      };
+      pincodeCache.set(pincode, res);
+      return res;
+    }
+
+    const validTats = combined
+      .map((c) => Number(c.tatDays))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    const minTat = validTats.length > 0 ? Math.min(...validTats) : 4;
+    const fastest =
+      combined.find((c) => Number(c.tatDays) === minTat) || combined[0];
+
+    const res: PincodeServiceabilityResult = {
+      valid: true,
+      serviceable: true,
+      codAvailable: codRes.available.length > 0,
+      pincode,
+      city: postLookup.city,
+      state: postLookup.state,
+      etaDays: minTat,
+      courierName: fastest?.courierDisplayName || fastest?.courierName || 'NimbusPost Courier',
+      message: 'Serviceable',
+    };
+    pincodeCache.set(pincode, res);
+    return res;
+  }
+
+  // Fallback when NimbusPost API is unreachable/unconfigured: only allow PINs confirmed by India Post
+  if (postLookup.knownValid === true) {
+    const res: PincodeServiceabilityResult = {
+      valid: true,
+      serviceable: true,
+      codAvailable: true,
+      pincode,
+      city: postLookup.city,
+      state: postLookup.state,
+      etaDays: 4,
+      message: 'Serviceable',
+    };
+    pincodeCache.set(pincode, res);
+    return res;
+  }
+
+  return {
+    valid: false,
+    serviceable: false,
+    codAvailable: false,
+    pincode,
+    message: 'Could not verify this PIN code right now. Please try again in a moment.',
+  };
 }
 
 /**
