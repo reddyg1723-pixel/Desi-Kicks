@@ -474,29 +474,29 @@ export function BannersSection({
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-bold text-gray-900">Footwear for Men Cards</h2>
                 <span className="bg-primary/10 text-primary text-xs font-bold px-2.5 py-0.5 rounded-full">
-                  4 Category Cards
+                  {menCategoryCards.length} Category Cards
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-1 max-w-2xl">
-                The 4 portrait category tiles displayed under &ldquo;Footwear for Men&rdquo; on{' '}
+                The {menCategoryCards.length} portrait category tiles displayed under &ldquo;Footwear for Men&rdquo; on{' '}
                 <span className="font-mono">/collections/men</span>. Recommended size: 4:5 portrait (e.g. 1080×1350px).
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
-                if (confirm('Reset all 4 Footwear for Men category card images to defaults?')) {
+                if (confirm(`Reset all ${menCategoryCards.length} Footwear for Men category card images to defaults?`)) {
                   onResetMenCategoryCards();
                   showToast('Footwear for Men card images reset to defaults.');
                 }
               }}
               className="px-3.5 py-2 rounded-xl border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-50 text-xs font-semibold transition cursor-pointer shrink-0"
             >
-              Reset All 4 Defaults
+              Reset All Defaults
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
             {menCategoryCards.map((card) => {
               const defaultCard = DEFAULT_MEN_CATEGORY_CARDS.find((d) => d.id === card.id)!;
               return (

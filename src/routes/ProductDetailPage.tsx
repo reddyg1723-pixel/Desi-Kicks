@@ -299,6 +299,15 @@ function ProductDetailContent({ product }: { product: Product }) {
     { label: 'Upper', value: product.upperMaterial },
     { label: 'Sole', value: product.soleMaterial },
     { label: 'Insole', value: product.insoleType },
+    {
+      label: 'Protection',
+      value:
+        typeof product.isWaterproof === 'boolean'
+          ? product.isWaterproof
+            ? 'Waterproof'
+            : 'Non-Waterproof'
+          : undefined,
+    },
     { label: 'Best for', value: product.idealFor },
     { label: 'Crafted in', value: product.artisanRegion || 'Jaipur, Rajasthan' },
   ].filter((s) => s.value);
@@ -474,7 +483,13 @@ function ProductDetailContent({ product }: { product: Product }) {
                 </button>
               </div>
 
-              <div className="grid grid-cols-6 gap-2">
+              <div
+                className={`grid gap-2 ${
+                  sizeList.some((s) => sizeNum(s).length > 5)
+                    ? 'grid-cols-3 sm:grid-cols-4'
+                    : 'grid-cols-6'
+                }`}
+              >
                 {sizeList.map((s) => {
                   const isSelected = selectedSize === s;
                   const variantForSize = product.variants?.find((v) => v.size === s);
@@ -484,8 +499,8 @@ function ProductDetailContent({ product }: { product: Product }) {
                       key={s}
                       onClick={() => setSelectedSize(s)}
                       aria-pressed={isSelected}
-                      aria-label={`UK ${sizeNum(s)}${isOut ? ', sold out' : ''}`}
-                      className={`relative h-12 overflow-hidden rounded-lg border text-sm font-semibold transition cursor-pointer ${
+                      aria-label={`Size ${sizeNum(s)}${isOut ? ', sold out' : ''}`}
+                      className={`relative min-h-12 px-2 py-2 overflow-hidden rounded-lg border text-sm font-semibold leading-tight transition cursor-pointer ${
                         isSelected
                           ? 'border-gray-900 bg-gray-900 text-white'
                           : isOut

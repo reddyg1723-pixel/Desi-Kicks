@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './ui/Icon';
-import type { CollectionFilterState, SortKey } from '../lib/collectionFilters';
+import {
+  DISCOUNT_THRESHOLDS,
+  type CollectionFilterState,
+  type SortKey,
+  type WaterproofFilter,
+} from '../lib/collectionFilters';
 
 export interface FilterFacets {
   genders: { value: string; count: number }[];
   groups: { value: string; count: number }[];
   subcategories: { value: string; group?: string; count: number }[];
   sizes: { value: string; count: number }[];
+  waterproof: { value: WaterproofFilter; label: string; count: number }[];
+  discounts: { value: number; count: number }[];
   priceBounds: [number, number];
   inStockCount: number;
 }
@@ -241,6 +248,52 @@ export function CollectionFilters({
           />
         </AccordionSection>
       )}
+
+      <AccordionSection title="Discount" defaultOpen={state.minDiscount !== null || true}>
+        <div className="flex flex-col items-start gap-2">
+          {DISCOUNT_THRESHOLDS.map((pct) => {
+            const active = state.minDiscount === pct;
+            const match = facets.discounts.find((d) => d.value === pct);
+            const count = match?.count ?? 0;
+            return (
+              <button
+                key={pct}
+                type="button"
+                onClick={() => onChange({ minDiscount: active ? null : pct })}
+                aria-pressed={active}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  active
+                    ? 'border-primary bg-primary text-white shadow-2xs'
+                    : 'border-gray-300 bg-white text-gray-800 hover:border-gray-900'
+                }`}
+              >
+                <span>{pct}% Off or more</span>
+                <span className={active ? 'text-white/80' : 'text-gray-400'}>({count})</span>
+              </button>
+            );
+          })}
+        </div>
+      </AccordionSection>
+
+      <AccordionSection title="Water Resistance" defaultOpen>
+        <div className="space-y-3">
+          {facets.waterproof.map(({ value, label, count }) => (
+            <SquareCheckbox
+              key={value}
+              label={label}
+              count={count}
+              checked={state.waterproof.includes(value)}
+              onChange={() =>
+                onChange({
+                  waterproof: state.waterproof.includes(value)
+                    ? state.waterproof.filter((w) => w !== value)
+                    : [...state.waterproof, value],
+                })
+              }
+            />
+          ))}
+        </div>
+      </AccordionSection>
 
       {facets.genders.length > 0 && (
         <AccordionSection title="Gender">

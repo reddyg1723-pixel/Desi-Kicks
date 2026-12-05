@@ -42,6 +42,8 @@ export const PRODUCT_TAXONOMY: CategoryTaxonomy[] = [
       'Sneakers',
       'Sports Shoes',
       'Loafers',
+      'Flip-Flops',
+      'Clogs',
     ],
     description: "Men's burnished leather loafers, formal shoes, ethnic mojaris, and daily trainers.",
   },

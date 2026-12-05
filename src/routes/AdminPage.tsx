@@ -91,6 +91,7 @@ function parseExtraProductDetails(data: ProductFormData) {
     .map((line) => line.trim())
     .filter(Boolean);
   return {
+    isWaterproof: Boolean(data.isWaterproof),
     craftNote: data.craftNote?.trim() || undefined,
     materialsNote: data.materialsNote?.trim() || undefined,
     stylingTips: stylingTips.length > 0 ? stylingTips : undefined,
@@ -469,6 +470,7 @@ export function AdminPage() {
     additionalImg3: '',
     additionalImg4: '',
     arModelGlb: '',
+    isWaterproof: false,
     craftNote: '',
     materialsNote: '',
     stylingTitle1: '',
@@ -531,8 +533,11 @@ export function AdminPage() {
       subcategory: formData.subcategory.trim() || undefined,
       gender: formData.gender,
       tag: formData.tag.trim() || 'New Launch',
-      price: Number(formData.price) || 2495,
-      originalPrice: Number(formData.originalPrice) || Number(formData.price) + 1500,
+      price: Number(formData.price) > 0 ? Number(formData.price) : 2495,
+      originalPrice:
+        Number(formData.originalPrice) > 0
+          ? Number(formData.originalPrice)
+          : (Number(formData.price) > 0 ? Number(formData.price) : 2495) + 1500,
       img: formData.img.trim(),
       additionalImages,
       description:
@@ -585,6 +590,7 @@ export function AdminPage() {
       additionalImg3: '',
       additionalImg4: '',
       arModelGlb: '',
+      isWaterproof: false,
       craftNote: '',
       materialsNote: '',
       stylingTitle1: '',
@@ -621,6 +627,7 @@ export function AdminPage() {
     additionalImg3: '',
     additionalImg4: '',
     arModelGlb: '',
+    isWaterproof: false,
     craftNote: '',
     materialsNote: '',
     stylingTitle1: '',
@@ -648,6 +655,9 @@ export function AdminPage() {
       const match = prod.variants?.find((v) => v.size === sz);
       stocks[sz] = match ? match.stock : 0;
     });
+    prod.variants?.forEach((v) => {
+      stocks[v.size] = v.stock;
+    });
     setEditSizeStocks(stocks);
 
     setEditFormData({
@@ -671,6 +681,7 @@ export function AdminPage() {
       additionalImg3: addImages[2] || '',
       additionalImg4: addImages[3] || '',
       arModelGlb: prod.arModelGlb || '',
+      isWaterproof: Boolean(prod.isWaterproof),
       craftNote: prod.craftNote || '',
       materialsNote: prod.materialsNote || '',
       stylingTitle1: prod.stylingTips?.[0]?.title || '',
@@ -717,8 +728,13 @@ export function AdminPage() {
       subcategory: editFormData.subcategory.trim() || undefined,
       gender: editFormData.gender,
       tag: editFormData.tag.trim(),
-      price: Number(editFormData.price) || 2495,
-      originalPrice: Number(editFormData.originalPrice) || Number(editFormData.price) + 1500,
+      price: Number(editFormData.price) > 0 ? Number(editFormData.price) : 2495,
+      originalPrice:
+        Number(editFormData.originalPrice) > 0
+          ? Number(editFormData.originalPrice)
+          : Number(editFormData.price) > 0
+            ? Number(editFormData.price)
+            : 2495,
       description: editFormData.description.trim(),
       story: editFormData.story.trim(),
       upperMaterial: editFormData.upperMaterial.trim(),

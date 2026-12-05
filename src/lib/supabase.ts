@@ -68,10 +68,22 @@ const DETAILS_LOCAL_KEY = 'craftyoursole_product_details_overrides';
 const DETAILS_SETTING_KEY = 'product_details_overrides';
 
 export interface ProductExtraDetails {
+  isWaterproof?: boolean;
   craftNote?: string;
   materialsNote?: string;
   stylingTips?: ProductStylingTip[];
   careInstructions?: string[];
+}
+
+function hasExtraProductDetails(details?: ProductExtraDetails | null): details is ProductExtraDetails {
+  return Boolean(
+    details &&
+      (typeof details.isWaterproof === 'boolean' ||
+        details.craftNote ||
+        details.materialsNote ||
+        (details.stylingTips && details.stylingTips.length > 0) ||
+        (details.careInstructions && details.careInstructions.length > 0))
+  );
 }
 
 export function readLocalProductDetailsMap(): Record<string, ProductExtraDetails> {
@@ -93,12 +105,7 @@ export function writeLocalProductDetailsEntry(
   if (typeof window === 'undefined') return;
   try {
     const map = readLocalProductDetailsMap();
-    const hasValues =
-      details &&
-      (Boolean(details.craftNote) ||
-        Boolean(details.materialsNote) ||
-        (details.stylingTips && details.stylingTips.length > 0) ||
-        (details.careInstructions && details.careInstructions.length > 0));
+    const hasValues = hasExtraProductDetails(details);
     for (const k of keys) {
       if (!k) continue;
       if (hasValues && details) {
@@ -137,12 +144,7 @@ async function saveProductDetailsMapToSupabase(
   try {
     const existing = await getRemoteProductDetailsMapFromSupabase();
     const next: Record<string, ProductExtraDetails> = { ...existing };
-    const hasValues =
-      details &&
-      (Boolean(details.craftNote) ||
-        Boolean(details.materialsNote) ||
-        (details.stylingTips && details.stylingTips.length > 0) ||
-        (details.careInstructions && details.careInstructions.length > 0));
+    const hasValues = hasExtraProductDetails(details);
     for (const k of keys) {
       if (!k) continue;
       if (hasValues && details) {
@@ -316,6 +318,12 @@ export async function getProductsFromSupabase(): Promise<Product[]> {
         additionalImages: Array.isArray(item.additional_images) ? (item.additional_images as string[]) : [],
         description: String(item.description || ''),
         story: String(item.story || ''),
+        isWaterproof:
+          typeof extraDetails?.isWaterproof === 'boolean'
+            ? extraDetails.isWaterproof
+            : typeof item.is_waterproof === 'boolean'
+              ? item.is_waterproof
+              : undefined,
         craftNote: extraDetails?.craftNote,
         materialsNote: extraDetails?.materialsNote,
         stylingTips: extraDetails?.stylingTips,
@@ -436,12 +444,14 @@ export async function createProductInSupabase(
     }
 
     if (
+      typeof input.isWaterproof === 'boolean' ||
       input.craftNote ||
       input.materialsNote ||
       (input.stylingTips && input.stylingTips.length > 0) ||
       (input.careInstructions && input.careInstructions.length > 0)
     ) {
       await saveProductDetailsMapToSupabase([String(newProd.id), String(newProd.slug)], {
+        isWaterproof: input.isWaterproof,
         craftNote: input.craftNote,
         materialsNote: input.materialsNote,
         stylingTips: input.stylingTips,
@@ -465,6 +475,7 @@ export async function createProductInSupabase(
       additionalImages: Array.isArray(newProd.additional_images) ? (newProd.additional_images as string[]) : [],
       description: String(newProd.description || ''),
       story: String(newProd.story || ''),
+      isWaterproof: input.isWaterproof,
       craftNote: input.craftNote,
       materialsNote: input.materialsNote,
       stylingTips: input.stylingTips,
@@ -552,20 +563,40 @@ export async function updateProductInSupabase(
       }
     }
 
-    // Upsert variants if provided
-    if (updates.variants && updates.variants.length > 0) {
-      const variantRows = updates.variants.map((v) => ({
-        product_id: targetId,
-        size: v.size,
-        stock: Math.max(0, v.stock),
-      }));
+    // Sync variants if provided (upsert active sizes and remove unchecked/renamed sizes)
+    if (updates.variants) {
+      const activeSizeSet = new Set(updates.variants.map((v) => v.size));
+      if (updates.variants.length > 0) {
+        const variantRows = updates.variants.map((v) => ({
+          product_id: targetId,
+          size: v.size,
+          stock: Math.max(0, v.stock),
+        }));
 
-      const { error: variantError } = await supabase
+        const { error: variantError } = await supabase
+          .from('product_variants')
+          .upsert(variantRows, { onConflict: 'product_id,size' });
+
+        if (variantError) {
+          console.warn('[Supabase] Upsert variants error:', variantError.message);
+        }
+      }
+
+      const { data: existingVariants } = await supabase
         .from('product_variants')
-        .upsert(variantRows, { onConflict: 'product_id,size' });
+        .select('size')
+        .eq('product_id', targetId);
 
-      if (variantError) {
-        console.warn('[Supabase] Upsert variants error:', variantError.message);
+      const staleSizes = (existingVariants || [])
+        .map((row) => String(row.size))
+        .filter((sz) => !activeSizeSet.has(sz));
+
+      if (staleSizes.length > 0) {
+        await supabase
+          .from('product_variants')
+          .delete()
+          .eq('product_id', targetId)
+          .in('size', staleSizes);
       }
     }
 
@@ -577,6 +608,7 @@ export async function updateProductInSupabase(
     }
 
     if (
+      'isWaterproof' in updates ||
       'craftNote' in updates ||
       'materialsNote' in updates ||
       'stylingTips' in updates ||
@@ -585,6 +617,7 @@ export async function updateProductInSupabase(
       await saveProductDetailsMapToSupabase(
         [id, targetId, ...(updates.slug ? [updates.slug] : [])],
         {
+          isWaterproof: updates.isWaterproof,
           craftNote: updates.craftNote,
           materialsNote: updates.materialsNote,
           stylingTips: updates.stylingTips,

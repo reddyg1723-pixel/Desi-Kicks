@@ -2,7 +2,8 @@ export type MenCategoryCardId =
   | 'mens-shoes'
   | 'mens-slippers'
   | 'mens-sandals-ortho'
-  | 'mens-ethnic';
+  | 'mens-ethnic'
+  | 'mens-flipflops-clogs';
 
 export interface CuratedMenCategoryCard {
   id: MenCategoryCardId;
@@ -45,6 +46,14 @@ export const DEFAULT_MEN_CATEGORY_CARDS: CuratedMenCategoryCard[] = [
     img: '/hero/category-men.webp',
     groupName: 'Ethnic Footwear',
     alt: "Men's Traditional, Leather Ethnic & Festive Footwear",
+  },
+  {
+    id: 'mens-flipflops-clogs',
+    title: 'Flip-Flops & Clogs',
+    subtitle: 'Flip-Flops & Clogs',
+    img: '/hero/men-cat-rain.jpg',
+    groupName: 'Flip-Flops & Clogs',
+    alt: "Men's Lightweight Flip-Flops & Cushioned Clogs",
   },
 ];
 

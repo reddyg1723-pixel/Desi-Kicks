@@ -24,9 +24,12 @@ import { KidsCollectionShowcase } from '../components/KidsCollectionShowcase';
 import { PageHeroCarousel } from '../components/PageHeroCarousel';
 import { AllCollectionsShowcase } from '../components/AllCollectionsShowcase';
 import {
+  DISCOUNT_THRESHOLDS,
   allSizes,
   applyFilters,
   countBy,
+  getProductDiscountPercent,
+  isProductWaterproof,
   matchesCollection,
   sortProducts,
   type CollectionFilterState,
@@ -49,6 +52,8 @@ export function CollectionsPage() {
     groups: groupParam ? [groupParam] : [],
     subcategories: subcategoryParam ? [subcategoryParam] : [],
     sizes: [],
+    waterproof: [],
+    minDiscount: null,
     priceRange: null,
     inStockOnly: false,
     sort: 'featured',
@@ -61,6 +66,8 @@ export function CollectionsPage() {
       groups: groupParam ? [groupParam] : [],
       subcategories: subcategoryParam ? [subcategoryParam] : [],
       sizes: [],
+      waterproof: [],
+      minDiscount: null,
       priceRange: null,
       inStockOnly: false,
       sort: prev.sort,
@@ -255,11 +262,43 @@ export function CollectionsPage() {
       return total === undefined || total > 0;
     }).length;
 
+    const waterproofSource = applyFilters(
+      baseProducts,
+      filterState,
+      groupToSubcategories,
+      'waterproof'
+    );
+    const waterproof = [
+      {
+        value: 'waterproof' as const,
+        label: 'Waterproof',
+        count: waterproofSource.filter((p) => isProductWaterproof(p)).length,
+      },
+      {
+        value: 'non-waterproof' as const,
+        label: 'Non-Waterproof',
+        count: waterproofSource.filter((p) => !isProductWaterproof(p)).length,
+      },
+    ];
+
+    const discountSource = applyFilters(
+      baseProducts,
+      filterState,
+      groupToSubcategories,
+      'minDiscount'
+    );
+    const discounts = DISCOUNT_THRESHOLDS.map((pct) => ({
+      value: pct,
+      count: discountSource.filter((p) => getProductDiscountPercent(p) >= pct).length,
+    }));
+
     return {
       genders,
       groups,
       subcategories: orderedSubcategories,
       sizes,
+      waterproof,
+      discounts,
       priceBounds: [minPrice, maxPrice],
       inStockCount,
     };
@@ -287,6 +326,8 @@ export function CollectionsPage() {
     filterState.groups.length +
     filterState.subcategories.length +
     filterState.sizes.length +
+    filterState.waterproof.length +
+    (filterState.minDiscount !== null ? 1 : 0) +
     (filterState.priceRange ? 1 : 0) +
     (filterState.inStockOnly ? 1 : 0);
 
@@ -296,6 +337,8 @@ export function CollectionsPage() {
       groups: [],
       subcategories: [],
       sizes: [],
+      waterproof: [],
+      minDiscount: null,
       priceRange: null,
       inStockOnly: false,
       sort: prev.sort,
@@ -580,6 +623,31 @@ export function CollectionsPage() {
                 <Icon name="close" className="h-3 w-3" />
               </button>
             ))}
+            {filterState.waterproof.map((wp) => (
+              <button
+                key={`wp-${wp}`}
+                type="button"
+                onClick={() =>
+                  updateFilters({
+                    waterproof: filterState.waterproof.filter((x) => x !== wp),
+                  })
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary"
+              >
+                <span>{wp === 'waterproof' ? 'Waterproof' : 'Non-Waterproof'}</span>
+                <Icon name="close" className="h-3 w-3" />
+              </button>
+            ))}
+            {filterState.minDiscount !== null && (
+              <button
+                type="button"
+                onClick={() => updateFilters({ minDiscount: null })}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary"
+              >
+                <span>{filterState.minDiscount}% Off or more</span>
+                <Icon name="close" className="h-3 w-3" />
+              </button>
+            )}
             {filterState.priceRange && (
               <button
                 type="button"

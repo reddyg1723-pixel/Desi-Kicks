@@ -26,6 +26,19 @@ export const PRICE_BUCKETS: PriceBucket[] = [
   { id: 'over-4000', label: 'Over ₹4,000', min: 4001, max: Infinity },
 ];
 
+export const DISCOUNT_THRESHOLDS = [10, 25, 35, 50, 60, 70] as const;
+
+export function getProductDiscountPercent(p: Product): number {
+  if (!p.originalPrice || p.originalPrice <= p.price || p.price <= 0) return 0;
+  return Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100);
+}
+
+export function isProductWaterproof(p: Product): boolean {
+  if (typeof p.isWaterproof === 'boolean') return p.isWaterproof;
+  const text = `${p.name} ${p.tag || ''} ${p.upperMaterial || ''} ${p.description || ''}`.toLowerCase();
+  return /\b(waterproof|water[- ]?resistant)\b/i.test(text);
+}
+
 export const isGenderSlug = (slug?: string): slug is GenderSlug =>
   slug === 'men' || slug === 'women' || slug === 'kids';
 
@@ -79,11 +92,15 @@ export const allSizes = (products: Product[]) =>
 
 // ---- Filtering & sorting --------------------------------------------------
 
+export type WaterproofFilter = 'waterproof' | 'non-waterproof';
+
 export interface CollectionFilterState {
   genders: string[];
   groups: string[];
   subcategories: string[];
   sizes: string[];
+  waterproof: WaterproofFilter[];
+  minDiscount: number | null;
   priceRange: [number, number] | null;
   inStockOnly: boolean;
   sort: SortKey;
@@ -126,6 +143,20 @@ export function applyFilters(
     }
 
     if (skip !== 'sizes' && f.sizes.length > 0 && !f.sizes.some((s) => hasSizeInStock(p, s))) {
+      return false;
+    }
+
+    if (skip !== 'waterproof' && f.waterproof.length > 0) {
+      const wp = isProductWaterproof(p);
+      const matchesWp = f.waterproof.some((w) => (w === 'waterproof' ? wp : !wp));
+      if (!matchesWp) return false;
+    }
+
+    if (
+      skip !== 'minDiscount' &&
+      f.minDiscount !== null &&
+      getProductDiscountPercent(p) < f.minDiscount
+    ) {
       return false;
     }
 

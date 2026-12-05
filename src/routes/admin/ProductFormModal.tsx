@@ -76,6 +76,7 @@ export type ProductFormData = {
   additionalImg3: string;
   additionalImg4: string;
   arModelGlb?: string;
+  isWaterproof?: boolean;
   craftNote?: string;
   materialsNote?: string;
   stylingTitle1?: string;
@@ -176,12 +177,12 @@ export function AddProductModal({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">Selling Price (₹) *</label>
-                <input type="number" required min={100} value={formData.price}
+                <input type="number" required min={1} value={formData.price}
                   onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })} className={inputCls + ' font-bold'} />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">MRP / Original Price (₹)</label>
-                <input type="number" min={100} value={formData.originalPrice}
+                <input type="number" min={1} value={formData.originalPrice}
                   onChange={(e) => setFormData({ ...formData, originalPrice: Number(e.target.value) })} className={inputCls} />
               </div>
             </div>
@@ -262,10 +263,10 @@ export function AddProductModal({
           {/* Section 4 */}
           <div className="border-t border-gray-100 pt-5">
             <p className="text-xs font-bold text-primary uppercase tracking-wider mb-1">
-              4. Available Sizes & Stock Matrix (UK 1 – UK 12)
+              4. Available Sizes &amp; Stock Matrix
             </p>
             <p className="text-xs text-gray-400 mb-3">
-              Toggle active sizes for this footwear model and set starting pair inventory:
+              Pick from Size Guide presets, rename labels inline, or add custom sizes and stock counts:
             </p>
             <SizeInventoryManager
               gender={formData.gender}
@@ -284,6 +285,19 @@ export function AddProductModal({
                   return next;
                 })
               }
+              onBulkMergeStocks={(updates) =>
+                setSizeStocks((prev) => ({ ...prev, ...updates }))
+              }
+              onRenameSize={(oldSize, newSize) => {
+                setSelectedSizes((prev) => [
+                  ...new Set(prev.map((s) => (s === oldSize ? newSize : s))),
+                ]);
+                setSizeStocks((prev) => {
+                  const next = { ...prev };
+                  next[newSize] = prev[oldSize] ?? 15;
+                  return next;
+                });
+              }}
             />
           </div>
 
@@ -395,12 +409,12 @@ export function EditProductModal({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">Selling Price (₹) *</label>
-                <input type="number" required min={100} value={formData.price}
+                <input type="number" required min={1} value={formData.price}
                   onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })} className={inputCls + ' font-bold'} />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">MRP (₹)</label>
-                <input type="number" min={100} value={formData.originalPrice}
+                <input type="number" min={1} value={formData.originalPrice}
                   onChange={(e) => setFormData({ ...formData, originalPrice: Number(e.target.value) })} className={inputCls} />
               </div>
             </div>
@@ -481,10 +495,10 @@ export function EditProductModal({
           {/* Section 4 */}
           <div className="border-t border-gray-100 pt-5">
             <p className="text-xs font-bold text-primary uppercase tracking-wider mb-1">
-              4. Available Sizes & Stock Matrix (UK 1 – UK 12)
+              4. Available Sizes &amp; Stock Matrix
             </p>
             <p className="text-xs text-gray-400 mb-3">
-              Adjust active sizes and current inventory pairs for this shoe:
+              Pick from Size Guide presets, rename labels inline, or add custom sizes and stock counts:
             </p>
             <SizeInventoryManager
               gender={formData.gender}
@@ -503,6 +517,19 @@ export function EditProductModal({
                   return next;
                 })
               }
+              onBulkMergeStocks={(updates) =>
+                setSizeStocks((prev) => ({ ...prev, ...updates }))
+              }
+              onRenameSize={(oldSize, newSize) => {
+                setSelectedSizes((prev) => [
+                  ...new Set(prev.map((s) => (s === oldSize ? newSize : s))),
+                ]);
+                setSizeStocks((prev) => {
+                  const next = { ...prev };
+                  next[newSize] = prev[oldSize] ?? 15;
+                  return next;
+                });
+              }}
             />
           </div>
 

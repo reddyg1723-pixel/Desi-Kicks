@@ -35,6 +35,7 @@ export interface Product {
   insoleType: string;
   idealFor: string;
   artisanRegion?: string;
+  isWaterproof?: boolean;
   sizes: string[];
   variants?: ProductVariant[];
   arModelGlb?: string;

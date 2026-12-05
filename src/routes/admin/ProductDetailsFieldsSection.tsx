@@ -59,8 +59,23 @@ export function ProductDetailsFieldsSection({
           Tab 2: Materials &amp; Shoe Anatomy
         </p>
         <p className="text-[11px] text-gray-500">
-          Uses Upper, Sole, Insole, Artisan Region (Section 2) plus Best For below.
+          Uses Upper, Sole, Insole, Artisan Region (Section 2) plus Water Resistance &amp; Best For.
         </p>
+        <div>
+          <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+            Water Resistance (Storefront Filter)
+          </label>
+          <select
+            value={formData.isWaterproof ? 'waterproof' : 'non-waterproof'}
+            onChange={(e) =>
+              setFormData({ ...formData, isWaterproof: e.target.value === 'waterproof' })
+            }
+            className={inputCls + ' cursor-pointer'}
+          >
+            <option value="non-waterproof">Non-Waterproof</option>
+            <option value="waterproof">Waterproof</option>
+          </select>
+        </div>
         <div>
           <label className="block text-xs font-semibold text-gray-700 mb-1.5">
             Materials Overview Note (Optional)

@@ -112,12 +112,14 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (
+      typeof input.isWaterproof === 'boolean' ||
       input.craftNote ||
       input.materialsNote ||
       (input.stylingTips && input.stylingTips.length > 0) ||
       (input.careInstructions && input.careInstructions.length > 0)
     ) {
       writeLocalProductDetailsEntry([tempId, newProduct.slug], {
+        isWaterproof: input.isWaterproof,
         craftNote: input.craftNote,
         materialsNote: input.materialsNote,
         stylingTips: input.stylingTips,
@@ -135,6 +137,7 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
                   ? {
                       ...remoteProduct,
                       arModelGlb: remoteProduct.arModelGlb ?? p.arModelGlb,
+                      isWaterproof: remoteProduct.isWaterproof ?? p.isWaterproof,
                       craftNote: remoteProduct.craftNote ?? p.craftNote,
                       materialsNote: remoteProduct.materialsNote ?? p.materialsNote,
                       stylingTips: remoteProduct.stylingTips ?? p.stylingTips,
@@ -161,12 +164,14 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
         writeLocalArModelEntry([id, ...(target?.slug ? [target.slug] : [])], updates.arModelGlb);
       }
       if (
+        'isWaterproof' in updates ||
         'craftNote' in updates ||
         'materialsNote' in updates ||
         'stylingTips' in updates ||
         'careInstructions' in updates
       ) {
         writeLocalProductDetailsEntry([id, ...(target?.slug ? [target.slug] : [])], {
+          isWaterproof: 'isWaterproof' in updates ? updates.isWaterproof : target?.isWaterproof,
           craftNote: 'craftNote' in updates ? updates.craftNote : target?.craftNote,
           materialsNote: 'materialsNote' in updates ? updates.materialsNote : target?.materialsNote,
           stylingTips: 'stylingTips' in updates ? updates.stylingTips : target?.stylingTips,
