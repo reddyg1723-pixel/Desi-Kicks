@@ -80,9 +80,11 @@ export const allSizes = (products: Product[]) =>
 // ---- Filtering & sorting --------------------------------------------------
 
 export interface CollectionFilterState {
-  subcategory: string; // 'All' when unset
+  genders: string[];
+  groups: string[];
+  subcategories: string[];
   sizes: string[];
-  price: string | null;
+  priceRange: [number, number] | null;
   inStockOnly: boolean;
   sort: SortKey;
 }
@@ -90,15 +92,52 @@ export interface CollectionFilterState {
 export function applyFilters(
   products: Product[],
   f: CollectionFilterState,
+  groupToSubcategories?: Map<string, Set<string>>,
   skip?: keyof CollectionFilterState
 ): Product[] {
-  const bucket = PRICE_BUCKETS.find((b) => b.id === f.price);
   return products.filter((p) => {
-    if (skip !== 'subcategory' && f.subcategory !== 'All' &&
-        p.subcategory?.toLowerCase() !== f.subcategory.toLowerCase()) return false;
-    if (skip !== 'sizes' && f.sizes.length && !f.sizes.some((s) => hasSizeInStock(p, s))) return false;
-    if (skip !== 'price' && bucket && (p.price < bucket.min || p.price > bucket.max)) return false;
-    if (skip !== 'inStockOnly' && f.inStockOnly && !isInStock(p)) return false;
+    if (skip !== 'genders' && f.genders.length > 0) {
+      const matchesAnyGender = f.genders.some((g) => {
+        const lower = g.toLowerCase();
+        if (lower === 'men' || lower === 'women' || lower === 'kids') {
+          return matchesGender(p, lower);
+        }
+        return p.gender?.toLowerCase() === lower;
+      });
+      if (!matchesAnyGender) return false;
+    }
+
+    if (skip !== 'groups' && f.groups.length > 0) {
+      const sub = p.subcategory?.toLowerCase() || '';
+      const cat = p.category?.toLowerCase() || '';
+      const matchesAnyGroup = f.groups.some((grp) => {
+        const grpLower = grp.toLowerCase();
+        if (sub === grpLower || cat === grpLower) return true;
+        const set = groupToSubcategories?.get(grpLower);
+        return set ? set.has(sub) : false;
+      });
+      if (!matchesAnyGroup) return false;
+    }
+
+    if (skip !== 'subcategories' && f.subcategories.length > 0) {
+      const sub = p.subcategory?.toLowerCase() || '';
+      const matchesAnySub = f.subcategories.some((s) => s.toLowerCase() === sub);
+      if (!matchesAnySub) return false;
+    }
+
+    if (skip !== 'sizes' && f.sizes.length > 0 && !f.sizes.some((s) => hasSizeInStock(p, s))) {
+      return false;
+    }
+
+    if (skip !== 'priceRange' && f.priceRange) {
+      const [minP, maxP] = f.priceRange;
+      if (p.price < minP || p.price > maxP) return false;
+    }
+
+    if (skip !== 'inStockOnly' && f.inStockOnly && !isInStock(p)) {
+      return false;
+    }
+
     return true;
   });
 }

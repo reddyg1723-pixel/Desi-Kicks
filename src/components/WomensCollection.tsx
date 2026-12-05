@@ -6,89 +6,76 @@ import { useWishlist } from '../context/WishlistContext';
 import { useProductModal } from '../context/ProductModalContext';
 import { useProductCatalog } from '../context/ProductContext';
 import { FALLBACK_BEST_SELLERS } from '../lib/bestSellerAlgorithm';
-import { countBy, matchesGender, sortProducts } from '../lib/collectionFilters';
+import { matchesGender, sortProducts } from '../lib/collectionFilters';
 import type { Product } from '../types/product';
 
 export interface WomensCollectionProps {
   selectedSubcategory?: string;
+  selectedGroup?: string | null;
   onSelectSubcategory?: (subcategory: string) => void;
+  onSelectGroup?: (group: string | null) => void;
   showProductsShelf?: boolean;
-  /** Product counts per subcategory; tiles with 0 products are hidden. */
+  /** Optional product counts per subcategory. */
   subcategoryCounts?: Map<string, number>;
 }
 
 interface CuratedWomenCategory {
   id: string;
   title: string;
+  subtitle: string;
   img: string;
-  subcategory: string;
+  groupName: string;
   alt: string;
 }
 
 const CURATED_WOMEN_CATEGORIES: CuratedWomenCategory[] = [
   {
-    id: 'floral-slides',
-    title: "Women's Floral Slides",
+    id: 'womens-slippers-sandals',
+    title: 'Slippers & Sandals',
+    subtitle: 'Daily Wear, Flat & Heel Sandals',
     img: '/products/floral-botanical-slide.jpg',
-    subcategory: 'Comfort Slides',
-    alt: "Women's Handcrafted Floral Botanical Cushion Slides",
+    groupName: 'Slippers & Sandals',
+    alt: "Women's Daily Wear Slippers, Flat & Heel Sandals",
   },
   {
-    id: 'casual-sneakers',
-    title: 'Pastel Sneakers',
-    img: '/products/womens-in-bloom-sneaker.jpg',
-    subcategory: 'Casual Sneakers',
-    alt: 'In Bloom Pastel Retro Sneakers for Women',
-  },
-  {
-    id: 'block-heels',
-    title: 'Block Heels & Wedges',
+    id: 'womens-fancy',
+    title: 'Fancy Heels & Wedding',
+    subtitle: 'Fancy Heels, Point Heels & Fancy Flats',
     img: 'https://images.unsplash.com/photo-1543163521-1bf539c55dd2?q=80&w=800&auto=format&fit=crop',
-    subcategory: 'Block Heels & Wedges',
-    alt: "Women's Cushioned Rose Gold Metallic Block Heels",
+    groupName: 'Fancy',
+    alt: "Women's Fancy Heels, Pencil Heels & Wedding Footwear",
   },
   {
-    id: 'embroidered-juttis',
-    title: 'Festive Juttis & Flats',
+    id: 'womens-shoes',
+    title: 'Sneakers & Shoes',
+    subtitle: 'Sneakers, Loafers, Sports & Ballet Flats',
+    img: '/products/womens-in-bloom-sneaker.jpg',
+    groupName: 'Shoes',
+    alt: "Women's Sneakers, Loafers, Casual, Sports & Formal Shoes",
+  },
+  {
+    id: 'womens-ethnic-ortho',
+    title: 'Ethnic Footwear & Ortho',
+    subtitle: 'Traditional Chappals & Ortho Support',
     img: 'https://images.unsplash.com/photo-1535043934128-cf0b28d52f95?q=80&w=800&auto=format&fit=crop',
-    subcategory: 'Embroidered Juttis',
-    alt: 'Zari Embroidered Royal Velvet Juttis & Flats',
+    groupName: 'Ethnic Footwear & Ortho',
+    alt: "Women's Traditional Chappals & Orthopaedic Slippers and Sandals",
   },
   {
-    id: 'comfort-slides',
-    title: 'Flats & Mules',
+    id: 'womens-flipflops-clogs',
+    title: 'Flip-Flops & Clogs',
+    subtitle: 'Flip-Flops, Casual Flip-Flops & Clogs',
     img: '/products/meadow-cork-slide.jpg',
-    subcategory: 'Flats & Mules',
-    alt: 'Everyday Meadow Cork Arch Support Slides',
-  },
-  {
-    id: 'mojaris',
-    title: 'Juttis & Mojaris',
-    img: 'https://images.unsplash.com/photo-1535043934128-cf0b28d52f95?q=80&w=800&auto=format&fit=crop',
-    subcategory: 'Juttis & Mojaris',
-    alt: 'Handcrafted Festive Mojaris',
-  },
-  {
-    id: 'gym-running',
-    title: 'Gym & Running',
-    img: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?q=80&w=800&auto=format&fit=crop',
-    subcategory: 'Training & Gym Sneakers',
-    alt: 'Gym & Road Running Trainers',
-  },
-  {
-    id: 'heritage-women',
-    title: 'Heritage & Festive',
-    img: '/hero/category-women.webp',
-    subcategory: 'All',
-    alt: "Women's Heritage Festive Footwear Collection",
+    groupName: 'Flip-Flops & Clogs',
+    alt: "Women's Flip-Flops, Casual Flip-Flops & Clogs",
   },
 ];
 
 export function WomensCollection({
-  selectedSubcategory = 'All',
+  selectedGroup,
   onSelectSubcategory,
+  onSelectGroup,
   showProductsShelf = true,
-  subcategoryCounts,
 }: WomensCollectionProps) {
   const navigate = useNavigate();
 
@@ -107,15 +94,6 @@ export function WomensCollection({
   }, [activeProducts]);
   const shelfProducts = useMemo(() => sortProducts(womenProducts, 'featured').slice(0, 8), [womenProducts]);
 
-  // Hide tiles that would lead to an empty result (computed here when used on the homepage)
-  const counts = useMemo(
-    () => subcategoryCounts ?? countBy(womenProducts, (p) => p.subcategory),
-    [subcategoryCounts, womenProducts]
-  );
-  const visibleCategories = CURATED_WOMEN_CATEGORIES.filter(
-    (cat) => cat.subcategory === 'All' || (counts.get(cat.subcategory) ?? 0) > 0
-  );
-
   // Category horizontal scroll buttons
   const scrollCategories = (direction: 'left' | 'right') => {
     if (categoriesScrollRef.current) {
@@ -124,23 +102,17 @@ export function WomensCollection({
     }
   };
 
-  const handleCategoryClick = (subcategory: string) => {
-    if (onSelectSubcategory) {
-      if (selectedSubcategory.toLowerCase() === subcategory.toLowerCase()) {
-        onSelectSubcategory('All');
-      } else {
-        onSelectSubcategory(subcategory);
-      }
+  const handleGroupClick = (groupName: string) => {
+    if (onSelectGroup) {
+      onSelectGroup(selectedGroup?.toLowerCase() === groupName.toLowerCase() ? null : groupName);
       const gridElem = document.getElementById('women-products-grid');
       if (gridElem) {
         gridElem.scrollIntoView({ behavior: 'smooth' });
       }
+    } else if (onSelectSubcategory) {
+      onSelectSubcategory('All');
     } else {
-      navigate(
-        subcategory === 'All'
-          ? '/collections/women'
-          : `/collections/women?subcategory=${encodeURIComponent(subcategory)}`
-      );
+      navigate(`/collections/women?group=${encodeURIComponent(groupName)}`);
     }
   };
 
@@ -187,12 +159,12 @@ export function WomensCollection({
               Footwear for Women
             </Heading>
             <p className="text-gray-600 text-xs sm:text-sm mt-1.5 leading-relaxed">
-              Comfortable footwear for women: floral slides, festive juttis, cushioned block heels and daily flats. Looking for sporty styles?{' '}
+              Slippers &amp; sandals, fancy wedding heels, everyday shoes, ethnic chappals &amp; ortho support. Looking for closed styles?{' '}
               <button
-                onClick={() => handleCategoryClick('Casual Sneakers')}
+                onClick={() => handleGroupClick('Shoes')}
                 className="text-gray-900 font-semibold underline underline-offset-2 hover:text-primary transition-colors cursor-pointer"
               >
-                Shop Sneakers for Women
+                Shop Shoes for Women
               </button>
               .
             </p>
@@ -222,14 +194,12 @@ export function WomensCollection({
           ref={categoriesScrollRef}
           className="flex items-center gap-4 sm:gap-6 overflow-x-auto pb-4 scroll-smooth scrollbar-none snap-x snap-mandatory"
         >
-          {visibleCategories.map((cat) => {
-            const isSelected =
-              cat.subcategory !== 'All' &&
-              selectedSubcategory?.toLowerCase() === cat.subcategory.toLowerCase();
+          {CURATED_WOMEN_CATEGORIES.map((cat) => {
+            const isSelected = selectedGroup?.toLowerCase() === cat.groupName.toLowerCase();
             return (
               <div
                 key={cat.id}
-                onClick={() => handleCategoryClick(cat.subcategory)}
+                onClick={() => handleGroupClick(cat.groupName)}
                 className="snap-start shrink-0 w-[220px] sm:w-[260px] md:w-[280px] group cursor-pointer"
               >
                 {/* Poster Card Container */}
@@ -249,16 +219,19 @@ export function WomensCollection({
                 </div>
 
                 {/* Card Title & Arrow at Bottom */}
-                <div className="mt-3 flex items-center justify-between px-1">
+                <div className="mt-3 flex items-start justify-between gap-2 px-1">
+                  <div className="min-w-0">
+                    <span
+                      className={`block text-sm sm:text-base font-bold transition-colors truncate ${
+                        isSelected ? 'text-primary' : 'text-gray-900 group-hover:text-primary'
+                      }`}
+                    >
+                      {cat.title}
+                    </span>
+                    <span className="block text-[11px] text-gray-500 truncate">{cat.subtitle}</span>
+                  </div>
                   <span
-                    className={`text-sm sm:text-base font-bold transition-colors ${
-                      isSelected ? 'text-primary' : 'text-gray-900 group-hover:text-primary'
-                    }`}
-                  >
-                    {cat.title}
-                  </span>
-                  <span
-                    className={`text-base font-bold transition-transform duration-300 group-hover:translate-x-1 ${
+                    className={`text-base font-bold transition-transform duration-300 group-hover:translate-x-1 shrink-0 ${
                       isSelected ? 'text-primary' : 'text-gray-900 group-hover:text-primary'
                     }`}
                   >

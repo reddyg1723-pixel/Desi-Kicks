@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { COLLECTIONS_CONFIG, SITE_URL } from '../constants/site';
 import {
@@ -11,6 +11,11 @@ import type { NavSection } from '../types/category';
 import { ProductCard } from '../components/ProductCard';
 import { SeoHead } from '../components/SeoHead';
 import { Icon } from '../components/ui/Icon';
+import {
+  CollectionFilters,
+  CollectionFilterSheet,
+  type FilterFacets,
+} from '../components/CollectionFilters';
 import { NotFoundPage } from './NotFoundPage';
 import { FALLBACK_BEST_SELLERS } from '../lib/bestSellerAlgorithm';
 import { MenCollectionShowcase } from '../components/MenCollectionShowcase';
@@ -18,7 +23,14 @@ import { WomensCollection } from '../components/WomensCollection';
 import { KidsCollectionShowcase } from '../components/KidsCollectionShowcase';
 import { PageHeroCarousel } from '../components/PageHeroCarousel';
 import { AllCollectionsShowcase } from '../components/AllCollectionsShowcase';
-import { countBy, matchesCollection } from '../lib/collectionFilters';
+import {
+  allSizes,
+  applyFilters,
+  countBy,
+  matchesCollection,
+  sortProducts,
+  type CollectionFilterState,
+} from '../lib/collectionFilters';
 
 export function CollectionsPage() {
   const { slug } = useParams<{ slug?: string }>();
@@ -28,19 +40,64 @@ export function CollectionsPage() {
   const { activeProducts } = useProductCatalog();
   const { getSectionGroups, activeCategories } = useCategories();
 
-  // Multi-Filter State synced with URL search params
-  const selectedSubcategory = subcategoryParam || 'All';
-  const setSelectedSubcategory = (subcat: string) => {
-    const next = new URLSearchParams(searchParams);
-    next.delete('group');
-    if (!subcat || subcat === 'All') {
+  const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
+
+  const urlFilterKey = `${slug || ''}|${groupParam || ''}|${subcategoryParam || ''}`;
+  const [prevUrlKey, setPrevUrlKey] = useState(urlFilterKey);
+  const [filterState, setFilterState] = useState<CollectionFilterState>(() => ({
+    genders: [],
+    groups: groupParam ? [groupParam] : [],
+    subcategories: subcategoryParam ? [subcategoryParam] : [],
+    sizes: [],
+    priceRange: null,
+    inStockOnly: false,
+    sort: 'featured',
+  }));
+
+  if (urlFilterKey !== prevUrlKey) {
+    setPrevUrlKey(urlFilterKey);
+    setFilterState((prev) => ({
+      genders: [],
+      groups: groupParam ? [groupParam] : [],
+      subcategories: subcategoryParam ? [subcategoryParam] : [],
+      sizes: [],
+      priceRange: null,
+      inStockOnly: false,
+      sort: prev.sort,
+    }));
+  }
+
+  const updateFilters = useCallback((patch: Partial<CollectionFilterState>) => {
+    setFilterState((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const setSelectedSubcategory = useCallback(
+    (subcat: string) => {
+      const next = new URLSearchParams(searchParams);
+      next.delete('group');
+      if (!subcat || subcat === 'All') {
+        next.delete('subcategory');
+      } else {
+        next.set('subcategory', subcat);
+      }
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
+  const setSelectedGroup = useCallback(
+    (groupName: string | null) => {
+      const next = new URLSearchParams(searchParams);
       next.delete('subcategory');
-    } else {
-      next.set('subcategory', subcat);
-    }
-    setSearchParams(next, { replace: true });
-  };
-  const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'rating'>('featured');
+      if (!groupName) {
+        next.delete('group');
+      } else {
+        next.set('group', groupName);
+      }
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
 
   const activeCollection = slug
     ? COLLECTIONS_CONFIG.find((c) => c.slug === slug.toLowerCase())
@@ -52,25 +109,34 @@ export function CollectionsPage() {
     activeCollection?.slug === 'kids' ||
     activeCollection?.slug === 'accessories';
 
-  // Subcategories available for active collection or full catalog
-  const availableSubcategories = useMemo(() => {
-    if (isNavSection && activeCollection) {
-      const groups = getSectionGroups(activeCollection.slug as NavSection, false);
-      const fromDb = groups.flatMap((g) => g.items.map((i) => i.name));
-      if (fromDb.length > 0) return fromDb;
+  const isGenderPage =
+    activeCollection?.slug === 'men' ||
+    activeCollection?.slug === 'women' ||
+    activeCollection?.slug === 'kids';
+
+  const sectionGroups = useMemo(() => {
+    if (!isNavSection || !activeCollection) return [];
+    return getSectionGroups(activeCollection.slug as NavSection, false);
+  }, [isNavSection, activeCollection, getSectionGroups]);
+
+  // Group -> lowercase subcategory Set lookup for applyFilters
+  const groupToSubcategories = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    const source = isNavSection
+      ? sectionGroups.flatMap((g) => g.items)
+      : activeCategories;
+    for (const item of source) {
+      const key = item.groupName.toLowerCase();
+      const set = map.get(key) ?? new Set<string>();
+      set.add(item.name.toLowerCase());
+      map.set(key, set);
     }
-    if (activeCollection) {
-      const match = getSubcategoriesForCategory(activeCollection.name);
-      if (match && match.length > 0) return match;
-    }
-    const dynamicAll = activeCategories.map((c) => c.name);
-    return Array.from(new Set([...dynamicAll, ...getAllSubcategories()]));
-  }, [activeCollection, isNavSection, getSectionGroups, activeCategories]);
+    return map;
+  }, [isNavSection, sectionGroups, activeCategories]);
 
   const baseProducts = useMemo(() => {
     const catalog = activeProducts.length > 0 ? activeProducts : FALLBACK_BEST_SELLERS;
     if (!activeCollection) return catalog;
-    // Gender pages match on product.gender, not loose keywords ("women" contains "men").
     return catalog.filter((product) => matchesCollection(product, activeCollection));
   }, [activeCollection, activeProducts]);
 
@@ -79,47 +145,168 @@ export function CollectionsPage() {
     [baseProducts]
   );
 
+  const facets: FilterFacets = useMemo(() => {
+    const prices = baseProducts.map((p) => p.price).filter((p) => Number.isFinite(p) && p >= 0);
+    const minPrice = prices.length > 0 ? Math.floor(Math.min(...prices) / 50) * 50 : 0;
+    const maxPrice = prices.length > 0 ? Math.ceil(Math.max(...prices) / 50) * 50 : 5000;
+
+    // Genders (shown when not already inside a specific Men/Women/Kids collection)
+    const genderFacetSource = applyFilters(baseProducts, filterState, groupToSubcategories, 'genders');
+    const genders = isGenderPage
+      ? []
+      : (['Men', 'Women', 'Kids'] as const)
+          .map((g) => ({
+            value: g,
+            count: genderFacetSource.filter((p) =>
+              g === 'Kids'
+                ? p.gender === 'Kids'
+                : p.gender === g || p.gender === 'Unisex'
+            ).length,
+          }))
+          .filter((item) => item.count > 0);
+
+    // Groups (Categories)
+    const groupFacetSource = applyFilters(baseProducts, filterState, groupToSubcategories, 'groups');
+    const groups =
+      sectionGroups.length > 0
+        ? sectionGroups.map((g) => {
+            const set = groupToSubcategories.get(g.groupName.toLowerCase());
+            const count = groupFacetSource.filter((p) => {
+              const sub = p.subcategory?.toLowerCase() || '';
+              return sub === g.groupName.toLowerCase() || (set ? set.has(sub) : false);
+            }).length;
+            return { value: g.groupName, count };
+          })
+        : [];
+
+    // Subcategories (Styles)
+    const subFacetSource = applyFilters(
+      baseProducts,
+      filterState,
+      groupToSubcategories,
+      'subcategories'
+    );
+    const subCountMap = countBy(subFacetSource, (p) => p.subcategory?.toLowerCase());
+
+    const orderedSubcategories: { value: string; group?: string; count: number }[] = [];
+    const seenSubs = new Set<string>();
+
+    if (sectionGroups.length > 0) {
+      for (const grp of sectionGroups) {
+        for (const item of grp.items) {
+          const key = item.name.toLowerCase();
+          if (seenSubs.has(key)) continue;
+          seenSubs.add(key);
+          orderedSubcategories.push({
+            value: item.name,
+            group: grp.groupName,
+            count: subCountMap.get(key) ?? 0,
+          });
+        }
+      }
+    } else if (activeCollection) {
+      for (const name of getSubcategoriesForCategory(activeCollection.name)) {
+        const key = name.toLowerCase();
+        if (seenSubs.has(key)) continue;
+        seenSubs.add(key);
+        orderedSubcategories.push({ value: name, count: subCountMap.get(key) ?? 0 });
+      }
+    } else {
+      for (const name of getAllSubcategories()) {
+        const key = name.toLowerCase();
+        if (seenSubs.has(key)) continue;
+        seenSubs.add(key);
+        orderedSubcategories.push({ value: name, count: subCountMap.get(key) ?? 0 });
+      }
+    }
+
+    // Also include any product subcategories present on live products that aren't in the preset list
+    for (const p of baseProducts) {
+      if (!p.subcategory) continue;
+      const key = p.subcategory.toLowerCase();
+      if (!seenSubs.has(key)) {
+        seenSubs.add(key);
+        orderedSubcategories.push({
+          value: p.subcategory,
+          count: subCountMap.get(key) ?? 0,
+        });
+      }
+    }
+
+    // Sizes
+    const sizeFacetSource = applyFilters(baseProducts, filterState, groupToSubcategories, 'sizes');
+    const sizes = allSizes(baseProducts).map((size) => ({
+      value: size,
+      count: sizeFacetSource.filter((p) =>
+        p.variants?.length
+          ? p.variants.some((v) => v.size === size && v.stock > 0)
+          : p.sizes?.includes(size)
+      ).length,
+    }));
+
+    const inStockSource = applyFilters(
+      baseProducts,
+      filterState,
+      groupToSubcategories,
+      'inStockOnly'
+    );
+    const inStockCount = inStockSource.filter((p) => {
+      const total = p.variants?.reduce((sum, v) => sum + v.stock, 0);
+      return total === undefined || total > 0;
+    }).length;
+
+    return {
+      genders,
+      groups,
+      subcategories: orderedSubcategories,
+      sizes,
+      priceBounds: [minPrice, maxPrice],
+      inStockCount,
+    };
+  }, [baseProducts, filterState, groupToSubcategories, isGenderPage, sectionGroups, activeCollection]);
+
   const displayProducts = useMemo(() => {
-    let result = baseProducts;
+    const filtered = applyFilters(baseProducts, filterState, groupToSubcategories);
+    return sortProducts(filtered, filterState.sort);
+  }, [baseProducts, filterState, groupToSubcategories]);
 
-    // Filter: Group (e.g. ?group=Slippers from Navbar column heading)
-    if (groupParam && selectedSubcategory === 'All') {
-      const sectionSlug = isNavSection && activeCollection ? (activeCollection.slug as NavSection) : null;
-      const matchingSubcats = new Set(
-        activeCategories
-          .filter(
-            (c) =>
-              c.groupName.toLowerCase() === groupParam.toLowerCase() &&
-              (!sectionSlug || c.section === sectionSlug)
-          )
-          .map((c) => c.name.toLowerCase())
+  const effectiveGroup = useMemo(() => {
+    if (filterState.groups.length === 1) return filterState.groups[0];
+    if (filterState.subcategories.length === 1) {
+      const target = filterState.subcategories[0].toLowerCase();
+      const parent = sectionGroups.find((g) =>
+        g.items.some((i) => i.name.toLowerCase() === target)
       );
-      result = result.filter((p) => {
-        const sub = p.subcategory?.toLowerCase() || '';
-        return sub === groupParam.toLowerCase() || matchingSubcats.has(sub);
-      });
+      if (parent) return parent.groupName;
     }
+    return null;
+  }, [filterState.groups, filterState.subcategories, sectionGroups]);
 
-    // Filter: Subcategory
-    if (selectedSubcategory !== 'All') {
-      result = result.filter(
-        (p) => p.subcategory?.toLowerCase() === selectedSubcategory.toLowerCase()
-      );
+  const activeFilterCount =
+    filterState.genders.length +
+    filterState.groups.length +
+    filterState.subcategories.length +
+    filterState.sizes.length +
+    (filterState.priceRange ? 1 : 0) +
+    (filterState.inStockOnly ? 1 : 0);
+
+  const resetFilters = useCallback(() => {
+    setFilterState((prev) => ({
+      genders: [],
+      groups: [],
+      subcategories: [],
+      sizes: [],
+      priceRange: null,
+      inStockOnly: false,
+      sort: prev.sort,
+    }));
+    if (groupParam || subcategoryParam) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('group');
+      next.delete('subcategory');
+      setSearchParams(next, { replace: true });
     }
-
-    // Sorting
-    return [...result].sort((a, b) => {
-      if (sortBy === 'price-asc') return a.price - b.price;
-      if (sortBy === 'price-desc') return b.price - a.price;
-      if (sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
-      return 0;
-    });
-  }, [baseProducts, selectedSubcategory, groupParam, isNavSection, activeCollection, activeCategories, sortBy]);
-
-  const resetFilters = () => {
-    setSelectedSubcategory('All');
-    setSortBy('featured');
-  };
+  }, [groupParam, subcategoryParam, searchParams, setSearchParams]);
 
   if (slug && !activeCollection) {
     return <NotFoundPage />;
@@ -164,6 +351,21 @@ export function CollectionsPage() {
     ],
   };
 
+  const singleSub = filterState.subcategories.length === 1 ? filterState.subcategories[0] : null;
+  const headingLabel = singleSub
+    ? singleSub
+    : effectiveGroup
+    ? effectiveGroup
+    : activeCollection?.slug === 'men'
+    ? "All Men's Footwear"
+    : activeCollection?.slug === 'women'
+    ? "All Women's Footwear"
+    : activeCollection?.slug === 'kids'
+    ? "All Kids' Footwear"
+    : activeCollection
+    ? activeCollection.name
+    : 'All Footwear';
+
   return (
     <div className="bg-white text-gray-900 pb-16">
       <SeoHead
@@ -203,8 +405,10 @@ export function CollectionsPage() {
         <section className="bg-white pt-4 sm:pt-6 pb-2">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <MenCollectionShowcase
-              selectedSubcategory={selectedSubcategory}
+              selectedSubcategory={singleSub || 'All'}
+              selectedGroup={effectiveGroup}
               onSelectSubcategory={setSelectedSubcategory}
+              onSelectGroup={setSelectedGroup}
               subcategoryCounts={subcategoryCounts}
             />
           </div>
@@ -213,8 +417,10 @@ export function CollectionsPage() {
         <section className="bg-white pt-4 sm:pt-6 pb-2">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <WomensCollection
-              selectedSubcategory={selectedSubcategory}
+              selectedSubcategory={singleSub || 'All'}
+              selectedGroup={effectiveGroup}
               onSelectSubcategory={setSelectedSubcategory}
+              onSelectGroup={setSelectedGroup}
               subcategoryCounts={subcategoryCounts}
               showProductsShelf={false}
             />
@@ -224,8 +430,10 @@ export function CollectionsPage() {
         <section className="bg-white pt-4 sm:pt-6 pb-2">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <KidsCollectionShowcase
-              selectedSubcategory={selectedSubcategory}
+              selectedSubcategory={singleSub || 'All'}
+              selectedGroup={effectiveGroup}
               onSelectSubcategory={setSelectedSubcategory}
+              onSelectGroup={setSelectedGroup}
               subcategoryCounts={subcategoryCounts}
             />
           </div>
@@ -237,7 +445,6 @@ export function CollectionsPage() {
           </div>
         </section>
       ) : (
-        /* Thematic Collection Hero Banner (e.g. festive-ethnic, daily-comfort, gym-sports, work-formal) */
         <section className="bg-white pt-4 sm:pt-6 pb-2">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <PageHeroCarousel
@@ -249,7 +456,7 @@ export function CollectionsPage() {
         </section>
       )}
 
-      {/* Scroll target for category tiles — always rendered, even when the result is empty */}
+      {/* Catalog Section */}
       <div
         id={
           activeCollection?.slug === 'women'
@@ -260,185 +467,240 @@ export function CollectionsPage() {
             ? 'men-products-grid'
             : 'collections-catalog-grid'
         }
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6 scroll-mt-24">
-        {/* Thematic Subcategories Filter Chips (Only on thematic collections, not Men/Women/Kids/All) */}
-        {activeCollection &&
-          activeCollection.slug !== 'men' &&
-          activeCollection.slug !== 'women' &&
-          activeCollection.slug !== 'kids' &&
-          availableSubcategories.length > 0 && (
-            <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-              <span className="text-[11px] uppercase tracking-wider font-bold text-gray-500 shrink-0 mr-1">
-                Subcategory:
-              </span>
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6 scroll-mt-24"
+      >
+        {/* Minimalist Top Bar (Title + Active Filter Tags + Filters Drawer Trigger) */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200/80 pb-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-xl md:text-2xl font-bold tracking-tight text-gray-900">
+              {headingLabel}
+            </h2>
+            <span className="text-sm text-gray-400">({displayProducts.length})</span>
+
+            {activeFilterCount > 0 && (
               <button
-                onClick={() => setSelectedSubcategory('All')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                  selectedSubcategory === 'All'
-                    ? 'bg-gray-900 text-white shadow-xs'
-                    : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                }`}
+                type="button"
+                onClick={resetFilters}
+                className="cursor-pointer text-xs font-semibold text-primary hover:underline underline-offset-4"
               >
-                All Styles
+                Clear all
               </button>
-              {availableSubcategories.map((subcat) => (
-                <button
-                  key={subcat}
-                  onClick={() => setSelectedSubcategory(subcat)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                    selectedSubcategory === subcat
-                      ? 'bg-primary text-white shadow-xs'
-                      : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                  }`}
-                >
-                  {subcat}
-                </button>
-              ))}
-            </div>
-          )}
+            )}
+          </div>
 
-        {/* Product Grid / Empty States */}
-        {displayProducts.length === 0 ? (
-          <section
-            aria-live="polite"
-            className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#FBF5F1] to-white px-6 py-12 sm:px-12 sm:py-16 text-center"
-          >
-            {/* Soft decorative glow */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"
-            />
-
-            <div className="relative mx-auto max-w-xl">
-              <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-white text-primary shadow-sm ring-1 ring-primary/15">
-                <Icon name="package" className="h-6 w-6" />
-              </div>
-
-              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-                {selectedSubcategory !== 'All' ? 'Coming soon' : 'Nothing here yet'}
-              </p>
-              <h3 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">
-                {selectedSubcategory !== 'All'
-                  ? `${selectedSubcategory} are being crafted`
-                  : 'New styles are on the way'}
-              </h3>
-              <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-gray-600">
-                We’re handcrafting fresh pairs for this range right now. In the meantime, explore
-                the rest of the {activeCollection ? activeCollection.name.toLowerCase() : ''}{' '}
-                collection — every pair ships free across India.
-              </p>
-
-              <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <button
-                  onClick={resetFilters}
-                  className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-7 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-sm transition-colors hover:bg-[#5E0018] cursor-pointer"
-                >
-                  {activeCollection ? `Shop all ${activeCollection.name}` : 'Shop all footwear'}
-                  <Icon name="chevron_right" className="h-4 w-4" />
-                </button>
-                <Link
-                  to="/"
-                  className="inline-flex w-full sm:w-auto items-center justify-center rounded-full border border-gray-300 bg-white px-7 py-3 text-xs font-bold uppercase tracking-wider text-gray-800 transition-colors hover:border-gray-900"
-                >
-                  Back to Home
-                </Link>
-              </div>
-
-              {/* Suggest subcategories that actually have stock */}
-              {(() => {
-                const suggestions = [...subcategoryCounts.entries()]
-                  .filter(([name]) => name.toLowerCase() !== selectedSubcategory.toLowerCase())
-                  .sort((a, b) => b[1] - a[1])
-                  .slice(0, 5);
-                if (suggestions.length === 0) return null;
-                return (
-                  <div className="mt-10 border-t border-gray-200/80 pt-6">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-500">
-                      Popular right now
-                    </p>
-                    <div className="mt-3 flex flex-wrap justify-center gap-2">
-                      {suggestions.map(([name, count]) => (
-                        <button
-                          key={name}
-                          onClick={() => setSelectedSubcategory(name)}
-                          className="rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-800 transition-all hover:border-primary hover:text-primary cursor-pointer"
-                        >
-                          {name}
-                          <span className="ml-1.5 text-gray-400">{count}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-          </section>
-        ) : (
-          <div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-              <div className="flex items-center gap-3">
-                <h2 className="text-xl md:text-2xl font-bold tracking-tight text-gray-900">
-                  {activeCollection?.slug === 'men'
-                    ? selectedSubcategory !== 'All'
-                      ? selectedSubcategory
-                      : groupParam || "All Men's Footwear"
-                    : activeCollection?.slug === 'women'
-                    ? selectedSubcategory !== 'All'
-                      ? selectedSubcategory
-                      : groupParam || "All Women's Footwear"
-                    : activeCollection?.slug === 'kids'
-                    ? selectedSubcategory !== 'All'
-                      ? selectedSubcategory
-                      : groupParam || "All Kids' Footwear"
-                    : activeCollection
-                    ? selectedSubcategory !== 'All'
-                      ? selectedSubcategory
-                      : groupParam || activeCollection.name
-                    : 'All Footwear'}{' '}
-                  ({displayProducts.length} Styles)
-                </h2>
-                {(selectedSubcategory !== 'All' || groupParam) && (
-                  <button
-                    onClick={() => setSelectedSubcategory('All')}
-                    className="text-xs font-bold text-primary hover:underline cursor-pointer"
-                  >
-                    View All →
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between sm:justify-end gap-4">
-                <span className="text-xs text-gray-500 hidden sm:inline">
-                  Pan-India Free Delivery • 36-Hour Doorstep Size Exchange
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsFilterDrawerOpen(true)}
+              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-gray-300 bg-white px-4 text-xs font-bold uppercase tracking-wider text-gray-900 shadow-2xs transition-colors hover:border-gray-900 active:scale-95"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4 fill-none stroke-current"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              >
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="4" y1="18" x2="20" y2="18" />
+                <circle cx="9" cy="6" r="2" fill="white" />
+                <circle cx="15" cy="12" r="2" fill="white" />
+                <circle cx="10" cy="18" r="2" fill="white" />
+              </svg>
+              <span>Filters</span>
+              {activeFilterCount > 0 && (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-white">
+                  {activeFilterCount}
                 </span>
+              )}
+            </button>
+          </div>
+        </div>
 
-                {/* Sleek inline Sort dropdown */}
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-gray-700 uppercase tracking-wider">
-                    Sort:
-                  </span>
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                    className="bg-white border border-gray-200 rounded-xl px-3 py-1.5 text-xs font-semibold text-gray-800 focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer shadow-xs"
-                  >
-                    <option value="featured">Featured / Newest</option>
-                    <option value="price-asc">Price: Low to High</option>
-                    <option value="price-desc">Price: High to Low</option>
-                    <option value="rating">Top Customer Rated</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 md:gap-x-5">
-              {displayProducts.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
+        {/* Active removable filter tags (only shown when filters are applied) */}
+        {activeFilterCount > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {filterState.groups.map((grp) => (
+              <button
+                key={`g-${grp}`}
+                type="button"
+                onClick={() =>
+                  updateFilters({
+                    groups: filterState.groups.filter((x) => x !== grp),
+                  })
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary"
+              >
+                <span>{grp}</span>
+                <Icon name="close" className="h-3 w-3" />
+              </button>
+            ))}
+            {filterState.subcategories.map((sub) => (
+              <button
+                key={`s-${sub}`}
+                type="button"
+                onClick={() =>
+                  updateFilters({
+                    subcategories: filterState.subcategories.filter((x) => x !== sub),
+                  })
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary"
+              >
+                <span>{sub}</span>
+                <Icon name="close" className="h-3 w-3" />
+              </button>
+            ))}
+            {filterState.genders.map((g) => (
+              <button
+                key={`gen-${g}`}
+                type="button"
+                onClick={() =>
+                  updateFilters({
+                    genders: filterState.genders.filter((x) => x !== g),
+                  })
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary"
+              >
+                <span>{g}</span>
+                <Icon name="close" className="h-3 w-3" />
+              </button>
+            ))}
+            {filterState.sizes.map((sz) => (
+              <button
+                key={`sz-${sz}`}
+                type="button"
+                onClick={() =>
+                  updateFilters({
+                    sizes: filterState.sizes.filter((x) => x !== sz),
+                  })
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary"
+              >
+                <span>{sz}</span>
+                <Icon name="close" className="h-3 w-3" />
+              </button>
+            ))}
+            {filterState.priceRange && (
+              <button
+                type="button"
+                onClick={() => updateFilters({ priceRange: null })}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary"
+              >
+                <span>
+                  ₹{filterState.priceRange[0].toLocaleString('en-IN')} – ₹
+                  {filterState.priceRange[1].toLocaleString('en-IN')}
+                </span>
+                <Icon name="close" className="h-3 w-3" />
+              </button>
+            )}
           </div>
         )}
+
+        {/* Two-column Desktop Layout: Minimalist Left Sidebar + Product Grid */}
+        <div className="flex flex-col lg:flex-row gap-8 lg:gap-10">
+          {/* Desktop Sidebar (mirrors the reference drawer layout cleanly inline) */}
+          <aside className="hidden lg:block w-64 xl:w-72 shrink-0 self-start sticky top-24 rounded-2xl md:rounded-3xl border border-neutral-200/80 bg-white px-5 py-2 shadow-xs">
+            <CollectionFilters state={filterState} facets={facets} onChange={updateFilters} />
+          </aside>
+
+          {/* Product Grid / Empty State */}
+          <div className="flex-1 min-w-0">
+            {displayProducts.length === 0 ? (
+              <section
+                aria-live="polite"
+                className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#FBF5F1] to-white px-6 py-12 sm:px-12 sm:py-16 text-center"
+              >
+                <div className="mx-auto max-w-md">
+                  <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-white text-primary shadow-sm ring-1 ring-primary/15">
+                    <Icon name="package" className="h-5 w-5" />
+                  </div>
+
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+                    {activeFilterCount > 0 ? 'Coming soon' : 'Nothing here yet'}
+                  </p>
+                  <h3 className="mt-2 text-2xl font-bold tracking-tight text-gray-900">
+                    {singleSub
+                      ? `${singleSub} are being crafted`
+                      : effectiveGroup
+                      ? `${effectiveGroup} are being crafted`
+                      : 'No matching styles found'}
+                  </h3>
+                  <p className="mx-auto mt-3 text-sm leading-relaxed text-gray-600">
+                    Try adjusting your filters or explore the rest of our handcrafted collection.
+                  </p>
+
+                  <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="inline-flex w-full sm:w-auto cursor-pointer items-center justify-center rounded-full bg-primary px-7 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-sm transition-colors hover:bg-primary-dark"
+                    >
+                      {activeCollection ? `View All ${activeCollection.name}` : 'View All Footwear'}
+                    </button>
+                    <Link
+                      to="/"
+                      className="inline-flex w-full sm:w-auto items-center justify-center rounded-full border border-gray-300 bg-white px-7 py-3 text-xs font-bold uppercase tracking-wider text-gray-800 transition-colors hover:border-gray-900"
+                    >
+                      Back to Home
+                    </Link>
+                  </div>
+
+                  {/* Suggest subcategories that actually have stock */}
+                  {(() => {
+                    const suggestions = [...subcategoryCounts.entries()]
+                      .filter(
+                        ([name]) =>
+                          !filterState.subcategories.some(
+                            (s) => s.toLowerCase() === name.toLowerCase()
+                          )
+                      )
+                      .sort((a, b) => b[1] - a[1])
+                      .slice(0, 5);
+                    if (suggestions.length === 0) return null;
+                    return (
+                      <div className="mt-10 border-t border-gray-200/80 pt-6">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-500">
+                          Popular right now
+                        </p>
+                        <div className="mt-3 flex flex-wrap justify-center gap-2">
+                          {suggestions.map(([name, count]) => (
+                            <button
+                              key={name}
+                              type="button"
+                              onClick={() => setSelectedSubcategory(name)}
+                              className="cursor-pointer rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-800 transition-all hover:border-primary hover:text-primary"
+                            >
+                              {name} <span className="text-gray-400">({count})</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </section>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-8 md:gap-x-5">
+                {displayProducts.map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
+
+      {/* Minimalist Full-Height Filter Drawer (Reference Image 2) */}
+      <CollectionFilterSheet
+        open={isFilterDrawerOpen}
+        onClose={() => setIsFilterDrawerOpen(false)}
+        resultCount={displayProducts.length}
+        hasActiveFilters={activeFilterCount > 0}
+        onClearAll={resetFilters}
+        state={filterState}
+        facets={facets}
+        onChange={updateFilters}
+      />
     </div>
   );
 }
