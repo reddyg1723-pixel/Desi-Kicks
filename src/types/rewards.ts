@@ -26,12 +26,62 @@ export interface CustomerRewardsSummary {
   tableReady: boolean;
 }
 
-export const SOLECOIN_EARN_RATE = 0.05; // 5% cashback in SoleCoins (1 coin = ₹1)
+export const DEFAULT_SOLECOIN_EARN_PERCENT = 5;
+export const SOLECOIN_EARN_RATE = DEFAULT_SOLECOIN_EARN_PERCENT / 100; // Default 5% cashback in SoleCoins (1 coin = ₹1)
+export const SOLECOIN_RATE_STORAGE_KEY = 'cys_solecoins_earn_percent';
+export const SOLECOIN_RATE_EVENT = 'cys-solecoins-rate-updated';
 
 /**
- * Computes eligible SoleCoins earned (5% rounded) on product spend paid (excluding shipping).
+ * Clamp and round an admin-configured SoleCoins cashback percentage (0% – 100%).
  */
-export function calculateEligibleEarnCoins(totalAmount: number, shippingFee = 0): number {
+export function sanitizeSoleCoinRatePercent(value: unknown): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return DEFAULT_SOLECOIN_EARN_PERCENT;
+  const clamped = Math.min(100, Math.max(0, num));
+  return Math.round(clamped * 100) / 100;
+}
+
+export function formatSoleCoinPercent(percent: number): string {
+  const clean = sanitizeSoleCoinRatePercent(percent);
+  return Number.isInteger(clean) ? String(clean) : String(clean);
+}
+
+export function readLocalSoleCoinRatePercent(): number {
+  if (typeof window === 'undefined') return DEFAULT_SOLECOIN_EARN_PERCENT;
+  try {
+    const raw = localStorage.getItem(SOLECOIN_RATE_STORAGE_KEY);
+    if (raw === null || raw === '') return DEFAULT_SOLECOIN_EARN_PERCENT;
+    return sanitizeSoleCoinRatePercent(Number(raw));
+  } catch {
+    return DEFAULT_SOLECOIN_EARN_PERCENT;
+  }
+}
+
+export function writeLocalSoleCoinRatePercent(percent: number): number {
+  const clean = sanitizeSoleCoinRatePercent(percent);
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(SOLECOIN_RATE_STORAGE_KEY, String(clean));
+      window.dispatchEvent(new CustomEvent(SOLECOIN_RATE_EVENT, { detail: clean }));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+  return clean;
+}
+
+/**
+ * Computes eligible SoleCoins earned on product spend paid (excluding shipping).
+ */
+export function calculateEligibleEarnCoins(
+  totalAmount: number,
+  shippingFee = 0,
+  ratePercent?: number
+): number {
+  const pct =
+    ratePercent !== undefined
+      ? sanitizeSoleCoinRatePercent(ratePercent)
+      : readLocalSoleCoinRatePercent();
   const eligible = Math.max(0, (Number(totalAmount) || 0) - (Number(shippingFee) || 0));
-  return Math.max(0, Math.round(eligible * SOLECOIN_EARN_RATE));
+  return Math.max(0, Math.round(eligible * (pct / 100)));
 }

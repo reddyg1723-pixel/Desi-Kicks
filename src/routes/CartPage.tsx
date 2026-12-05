@@ -7,7 +7,11 @@ import { useAuth } from '../context/AuthContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useDelivery } from '../context/DeliveryContext';
 import { calculateDeliveryCharge, formatDeliveryHeadline } from '../types/delivery';
-import { calculateEligibleEarnCoins } from '../types/rewards';
+import {
+  calculateEligibleEarnCoins,
+  readLocalSoleCoinRatePercent,
+  SOLECOIN_RATE_EVENT,
+} from '../types/rewards';
 import { isInStock, sortProducts } from '../lib/collectionFilters';
 import { Icon } from '../components/ui/Icon';
 import { SeoHead } from '../components/SeoHead';
@@ -15,6 +19,7 @@ import {
   validateCouponInSupabase,
   getActiveCouponsFromSupabase,
   getCustomerRewardsFromSupabase,
+  getSoleCoinRateFromSupabase,
   isSupabaseConfigured,
 } from '../lib/supabase';
 import {
@@ -462,6 +467,22 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
   // ---- SoleCoins Wallet Redemption ----
   const [availableCoins, setAvailableCoins] = useState(0);
   const [useSoleCoins, setUseSoleCoins] = useState(false);
+  const [soleCoinRatePercent, setSoleCoinRatePercent] = useState<number>(() =>
+    readLocalSoleCoinRatePercent()
+  );
+
+  useEffect(() => {
+    const syncRate = () => setSoleCoinRatePercent(readLocalSoleCoinRatePercent());
+    window.addEventListener(SOLECOIN_RATE_EVENT, syncRate);
+    if (isSupabaseConfigured) {
+      getSoleCoinRateFromSupabase()
+        .then((pct) => {
+          if (pct !== null) setSoleCoinRatePercent(pct);
+        })
+        .catch(() => undefined);
+    }
+    return () => window.removeEventListener(SOLECOIN_RATE_EVENT, syncRate);
+  }, []);
 
   // ---- Address ----
   const [addressForm, setAddressForm] = useState<ShippingAddressForm>(() => {
@@ -518,7 +539,7 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
   const shippingFee = deliveryBreakdown.totalFee;
   const finalTotal = Math.max(0, subtotal - couponDiscount - coinsDiscount + shippingFee);
   const totalSaved = totalSavings + couponDiscount + coinsDiscount;
-  const estimatedEarnCoins = calculateEligibleEarnCoins(finalTotal, shippingFee);
+  const estimatedEarnCoins = calculateEligibleEarnCoins(finalTotal, shippingFee, soleCoinRatePercent);
   const [addressErrors, setAddressErrors] = useState<Partial<Record<keyof ShippingAddressForm, string>>>({});
   const [pincodeResult, setPincodeResult] = useState<PincodeServiceabilityResult | null>(null);
   const [checkingPincode, setCheckingPincode] = useState(false);
@@ -1000,7 +1021,8 @@ export function CartPage({ onContinueShopping, onViewOrders }: CartPageProps = {
               {(() => {
                 const pendingOrEarned = calculateEligibleEarnCoins(
                   placedOrder.totalAmount,
-                  placedOrder.shippingFee
+                  placedOrder.shippingFee,
+                  soleCoinRatePercent
                 );
                 if (pendingOrEarned <= 0) return null;
                 return (

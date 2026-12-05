@@ -13,6 +13,7 @@ export type AdminSection =
   | 'footer'
   | 'faqs'
   | 'size-guide'
+  | 'reviews'
   | 'finance'
   | 'security'
   | 'team'

@@ -10,7 +10,17 @@ import { useWishlist } from '../context/WishlistContext';
 import { useDelivery } from '../context/DeliveryContext';
 import { useSizeGuide } from '../context/SizeGuideContext';
 import { formatDeliveryHeadline } from '../types/delivery';
-import { SAMPLE_PRODUCT_REVIEWS } from '../constants/productReviews';
+import {
+  getProductReviewsForSlug,
+  PRODUCT_REVIEWS_EVENT,
+  type ProductReviewsStore,
+} from '../lib/reviewsStore';
+import {
+  getProductReviewsStoreFromSupabase,
+  isSupabaseConfigured,
+  submitProductReviewToStore,
+  updateProductReviewHelpfulInStore,
+} from '../lib/supabase';
 import { SizeGuidePanel } from '../components/SizeGuidePanel';
 import { inferSizeGuideCategory } from '../constants/sizeGuide';
 import { SITE_NAME, SITE_URL } from '../constants/site';
@@ -71,19 +81,39 @@ function ProductDetailContent({ product }: { product: Product }) {
   const [checkingPincode, setCheckingPincode] = useState(false);
   const [pincodeStatus, setPincodeStatus] = useState<null | { valid: boolean; message: string }>(null);
 
-  // Reviews state with localStorage initialization
-  const storageKey = `desikicks_reviews_${product.slug}`;
-  const [reviews, setReviews] = useState<ProductReview[]>(() => {
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        // fallback
+  // Reviews state synced with Admin moderation store + localStorage + Supabase
+  const [reviews, setReviews] = useState<ProductReview[]>(() =>
+    getProductReviewsForSlug(product.slug)
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    const handleSync = (evt: Event) => {
+      const detail = (evt as CustomEvent<ProductReviewsStore | undefined>).detail;
+      if (mounted) {
+        setReviews(getProductReviewsForSlug(product.slug, detail));
       }
+    };
+    window.addEventListener(PRODUCT_REVIEWS_EVENT, handleSync);
+    void Promise.resolve().then(() => {
+      if (mounted) {
+        setReviews(getProductReviewsForSlug(product.slug));
+      }
+    });
+    if (isSupabaseConfigured) {
+      getProductReviewsStoreFromSupabase()
+        .then((remoteStore) => {
+          if (mounted && remoteStore) {
+            setReviews(getProductReviewsForSlug(product.slug, remoteStore));
+          }
+        })
+        .catch(() => undefined);
     }
-    return SAMPLE_PRODUCT_REVIEWS[product.slug] || SAMPLE_PRODUCT_REVIEWS['royal-velvet-embroidered-mojari'] || [];
-  });
+    return () => {
+      mounted = false;
+      window.removeEventListener(PRODUCT_REVIEWS_EVENT, handleSync);
+    };
+  }, [product.slug]);
 
   // Write Review Modal
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
@@ -215,7 +245,7 @@ function ProductDetailContent({ product }: { product: Product }) {
 
     const updated = [newRev, ...reviews];
     setReviews(updated);
-    localStorage.setItem(storageKey, JSON.stringify(updated));
+    void submitProductReviewToStore(product.slug, newRev);
 
     // Reset Form & Close
     setNewReviewAuthor('');
@@ -230,7 +260,7 @@ function ProductDetailContent({ product }: { product: Product }) {
       r.id === reviewId ? { ...r, helpfulCount: (r.helpfulCount || 0) + 1 } : r
     );
     setReviews(updated);
-    localStorage.setItem(storageKey, JSON.stringify(updated));
+    void updateProductReviewHelpfulInStore(product.slug, updated, reviewId);
   };
 
   // Related products

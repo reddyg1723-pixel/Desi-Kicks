@@ -12,6 +12,7 @@ import { useSizeGuide } from '../context/SizeGuideContext';
 import {
   createReturnExchangeInSupabase,
   getCustomerRewardsFromSupabase,
+  getSoleCoinRateFromSupabase,
   isSupabaseConfigured,
 } from '../lib/supabase';
 import { OrderTrackingModal } from '../components/OrderTrackingModal';
@@ -23,7 +24,13 @@ import {
   type SizeGuideRow,
 } from '../constants/sizeGuide';
 import type { Order, OrderStatus } from '../types/order';
-import { calculateEligibleEarnCoins, type CustomerRewardsSummary } from '../types/rewards';
+import {
+  calculateEligibleEarnCoins,
+  formatSoleCoinPercent,
+  readLocalSoleCoinRatePercent,
+  SOLECOIN_RATE_EVENT,
+  type CustomerRewardsSummary,
+} from '../types/rewards';
 
 interface ProfilePageProps {
   onBackToHome?: () => void;
@@ -466,6 +473,22 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
   }, [rewardEmail, rewardPhone, myOrders.length]);
 
   const totalSoleCoins = rewards.balance;
+  const [soleCoinRatePercent, setSoleCoinRatePercent] = useState<number>(() =>
+    readLocalSoleCoinRatePercent()
+  );
+
+  useEffect(() => {
+    const syncRate = () => setSoleCoinRatePercent(readLocalSoleCoinRatePercent());
+    window.addEventListener(SOLECOIN_RATE_EVENT, syncRate);
+    if (isSupabaseConfigured) {
+      getSoleCoinRateFromSupabase()
+        .then((pct) => {
+          if (pct !== null) setSoleCoinRatePercent(pct);
+        })
+        .catch(() => undefined);
+    }
+    return () => window.removeEventListener(SOLECOIN_RATE_EVENT, syncRate);
+  }, []);
 
   const handleGoogleSignIn = async () => {
     try {
@@ -1616,7 +1639,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                     CraftYourSole Club Wallet
                   </h2>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    Earn 5% back in SoleCoins on every footwear order and redeem them directly at checkout.
+                    Earn {formatSoleCoinPercent(soleCoinRatePercent)}% back in SoleCoins on every footwear order and redeem them directly at checkout.
                   </p>
                 </div>
 
@@ -1698,7 +1721,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                       <p className="mt-1 text-gray-400">
                         {rewards.pendingCoins > 0
                           ? `You have +${rewards.pendingCoins} SoleCoins pending delivery.`
-                          : 'Complete an order to earn 5% back in SoleCoins.'}
+                          : `Complete an order to earn ${formatSoleCoinPercent(soleCoinRatePercent)}% back in SoleCoins.`}
                       </p>
                     </div>
                   ) : (

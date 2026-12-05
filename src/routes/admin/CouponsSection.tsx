@@ -7,10 +7,17 @@ import {
   deleteCouponInSupabase,
   adminListRewardTransactionsFromSupabase,
   adminAdjustCustomerRewardsInSupabase,
+  getSoleCoinRateFromSupabase,
+  saveSoleCoinRateToSupabase,
   isSupabaseConfigured,
   type AdminCoupon,
 } from '../../lib/supabase';
-import type { RewardTransaction } from '../../types/rewards';
+import {
+  formatSoleCoinPercent,
+  readLocalSoleCoinRatePercent,
+  sanitizeSoleCoinRatePercent,
+  type RewardTransaction,
+} from '../../types/rewards';
 import { logAdminActivity } from '../../lib/securityService';
 import { useAdminAccess } from './AdminAccessContext';
 import { inputCls } from './adminTypes';
@@ -48,14 +55,57 @@ export function CouponsSection({ showToast }: CouponsSectionProps) {
   const [adjReason, setAdjReason] = useState('Customer goodwill bonus');
   const [isAdjusting, setIsAdjusting] = useState(false);
 
+  // Editable Auto-rate (%) state
+  const [earnRatePercent, setEarnRatePercent] = useState<number>(() => readLocalSoleCoinRatePercent());
+  const [isEditingRate, setIsEditingRate] = useState(false);
+  const [rateDraft, setRateDraft] = useState<string>(() =>
+    formatSoleCoinPercent(readLocalSoleCoinRatePercent())
+  );
+  const [isSavingRate, setIsSavingRate] = useState(false);
+
   const refreshRewards = useCallback(async () => {
     if (!isSupabaseConfigured) return;
     setRewardsLoading(true);
-    const res = await adminListRewardTransactionsFromSupabase();
+    const [res, remoteRate] = await Promise.all([
+      adminListRewardTransactionsFromSupabase(),
+      getSoleCoinRateFromSupabase(),
+    ]);
+    if (remoteRate !== null) {
+      setEarnRatePercent(remoteRate);
+      setRateDraft(formatSoleCoinPercent(remoteRate));
+    }
     setRewardsTableReady(res.tableReady);
     if (res.tableReady) setRewardTx(res.items);
     setRewardsLoading(false);
   }, []);
+
+  const handleSaveEarnRate = async () => {
+    const parsed = Number(rateDraft);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+      showToast('Enter a valid cashback percentage between 0 and 100.');
+      return;
+    }
+    setIsSavingRate(true);
+    const res = await saveSoleCoinRateToSupabase(sanitizeSoleCoinRatePercent(parsed));
+    setIsSavingRate(false);
+    setEarnRatePercent(res.percent);
+    setRateDraft(formatSoleCoinPercent(res.percent));
+    setIsEditingRate(false);
+    logAdminActivity({
+      actorEmail: access.member.email,
+      actionType: 'COUPON_MUTATION',
+      entityType: 'coupon',
+      entityId: 'solecoins_earn_rate',
+      actionSummary: `Updated SoleCoins auto-earn rate to ${formatSoleCoinPercent(res.percent)}% Back`,
+    });
+    if (res.synced || !isSupabaseConfigured) {
+      showToast(`SoleCoins auto-rate updated to ${formatSoleCoinPercent(res.percent)}% Back.`);
+    } else {
+      showToast(
+        `Saved locally (${formatSoleCoinPercent(res.percent)}%), Supabase sync failed: ${res.error || 'run latest SQL migration'}`
+      );
+    }
+  };
 
   useEffect(() => {
     if (subTab === 'rewards' && isSupabaseConfigured) {
@@ -253,22 +303,76 @@ export function CouponsSection({ showToast }: CouponsSectionProps) {
             </div>
           )}
 
-          {/* Grant / Adjust SoleCoins Form */}
-          <form
-            onSubmit={handleAdjustCoins}
-            className="bg-white rounded-2xl border border-gray-200 shadow-xs p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between">
+          {/* Grant / Adjust SoleCoins Card */}
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-xs p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-gray-900">Credit or Adjust Customer SoleCoins</h3>
                 <p className="text-xs text-gray-500">
                   Issue goodwill bonus coins or deduct coins (use negative number) for a customer account.
                 </p>
               </div>
-              <span className="text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full">
-                Auto-rate: 5% Back (1 Coin = ₹1)
-              </span>
+              {isEditingRate ? (
+                <div className="flex flex-wrap items-center gap-1.5 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-full">
+                  <span className="text-[11px] font-bold text-amber-900">Auto-rate:</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    value={rateDraft}
+                    onChange={(e) => setRateDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleSaveEarnRate();
+                      } else if (e.key === 'Escape') {
+                        setRateDraft(formatSoleCoinPercent(earnRatePercent));
+                        setIsEditingRate(false);
+                      }
+                    }}
+                    aria-label="SoleCoins cashback percentage"
+                    className="w-14 bg-white border border-amber-300 rounded-md px-1.5 py-0.5 text-[11px] font-bold text-gray-900 text-center focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                  <span className="text-[11px] font-bold text-amber-900">% Back (1 Coin = ₹1)</span>
+                  <button
+                    type="button"
+                    onClick={handleSaveEarnRate}
+                    disabled={isSavingRate}
+                    className="ml-1 inline-flex items-center gap-1 bg-primary text-white text-[11px] font-bold px-2 py-0.5 rounded-full hover:bg-primary-hover disabled:opacity-60 cursor-pointer"
+                  >
+                    <Icon name="check" className="w-3 h-3" />
+                    {isSavingRate ? 'Saving' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRateDraft(formatSoleCoinPercent(earnRatePercent));
+                      setIsEditingRate(false);
+                    }}
+                    className="inline-flex items-center text-amber-800 hover:text-gray-900 p-0.5 cursor-pointer"
+                    title="Cancel"
+                  >
+                    <Icon name="close" className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRateDraft(formatSoleCoinPercent(earnRatePercent));
+                    setIsEditingRate(true);
+                  }}
+                  title="Click to edit SoleCoins cashback rate"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full transition cursor-pointer"
+                >
+                  <span>Auto-rate: {formatSoleCoinPercent(earnRatePercent)}% Back (1 Coin = ₹1)</span>
+                  <Icon name="edit" className="w-3 h-3 text-amber-700" />
+                </button>
+              )}
             </div>
+
+            <form onSubmit={handleAdjustCoins} className="space-y-4">
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <input
@@ -312,7 +416,8 @@ export function CouponsSection({ showToast }: CouponsSectionProps) {
                 {isAdjusting ? 'Saving...' : 'Apply Coin Adjustment'}
               </button>
             </div>
-          </form>
+            </form>
+          </div>
 
           {/* Ledger Table */}
           <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">

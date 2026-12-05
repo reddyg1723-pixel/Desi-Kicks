@@ -5,7 +5,20 @@ import type { HeroSlide } from '../context/HeroContext';
 import type { FooterContent } from '../types/footer';
 import type { FaqItem, NewFaqInput } from '../types/faq';
 import type { NavSection, NewCategoryInput, StoreCategoryItem } from '../types/category';
-import type { CustomerRewardsSummary, RewardTransaction } from '../types/rewards';
+import {
+  sanitizeSoleCoinRatePercent,
+  writeLocalSoleCoinRatePercent,
+  type CustomerRewardsSummary,
+  type RewardTransaction,
+} from '../types/rewards';
+import {
+  mergeReviewsStores,
+  readLocalReviewsStore,
+  sanitizeReviewsStore,
+  writeLocalReviewsStore,
+  type ProductReviewsStore,
+} from './reviewsStore';
+import type { ProductReview } from '../types/product';
 import type {
   NewSizeGuideEntryInput,
   SizeGuideCategorySettingsInput,
@@ -2131,6 +2144,187 @@ export async function adminAdjustCustomerRewardsInSupabase(input: {
       error: err instanceof Error ? err.message : 'Unable to adjust SoleCoins balance.',
     };
   }
+}
+
+/**
+ * Fetch configured SoleCoins earn rate (%) from Supabase `site_settings` ('solecoins_earn_rate').
+ */
+export async function getSoleCoinRateFromSupabase(): Promise<number | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', 'solecoins_earn_rate')
+      .maybeSingle();
+
+    if (error || !data?.value) return null;
+    const raw =
+      typeof data.value === 'object' && data.value !== null && 'percent' in data.value
+        ? (data.value as { percent?: unknown }).percent
+        : data.value;
+    const clean = sanitizeSoleCoinRatePercent(raw);
+    writeLocalSoleCoinRatePercent(clean);
+    return clean;
+  } catch (err) {
+    console.warn('[Supabase] getSoleCoinRate exception:', err);
+    return null;
+  }
+}
+
+/**
+ * Save SoleCoins earn rate (%) into Supabase `site_settings` ('solecoins_earn_rate').
+ */
+export async function saveSoleCoinRateToSupabase(
+  percent: number
+): Promise<{ percent: number; synced: boolean; error?: string }> {
+  const clean = writeLocalSoleCoinRatePercent(percent);
+  if (!supabase) return { percent: clean, synced: false, error: 'Supabase is not configured.' };
+  try {
+    const { error } = await supabase.from('site_settings').upsert(
+      {
+        key: 'solecoins_earn_rate',
+        value: { percent: clean },
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+    if (error) {
+      return { percent: clean, synced: false, error: error.message };
+    }
+    return { percent: clean, synced: true };
+  } catch (err) {
+    return {
+      percent: clean,
+      synced: false,
+      error: err instanceof Error ? err.message : 'Unable to save SoleCoins rate.',
+    };
+  }
+}
+
+// ─── PRODUCT REVIEWS MODERATION ───────────────────────────────────────────────
+
+export async function getProductReviewsStoreFromSupabase(): Promise<ProductReviewsStore | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', 'product_reviews_store')
+      .maybeSingle();
+
+    if (error || !data?.value) return null;
+    return sanitizeReviewsStore(data.value);
+  } catch (err) {
+    console.warn('[Supabase] getProductReviewsStore exception:', err);
+    return null;
+  }
+}
+
+export async function saveProductReviewsStoreToSupabase(
+  store: ProductReviewsStore
+): Promise<{ synced: boolean; store: ProductReviewsStore; error?: string }> {
+  const clean = writeLocalReviewsStore(store);
+  if (!supabase) return { synced: false, store: clean, error: 'Supabase is not configured.' };
+  try {
+    const { error } = await supabase.from('site_settings').upsert(
+      {
+        key: 'product_reviews_store',
+        value: clean,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+    if (error) {
+      return { synced: false, store: clean, error: error.message };
+    }
+    return { synced: true, store: clean };
+  } catch (err) {
+    return {
+      synced: false,
+      store: clean,
+      error: err instanceof Error ? err.message : 'Unable to save reviews store.',
+    };
+  }
+}
+
+export async function submitProductReviewToStore(
+  slug: string,
+  review: ProductReview
+): Promise<ProductReviewsStore> {
+  const local = readLocalReviewsStore();
+  const next: ProductReviewsStore = {
+    reviewsBySlug: {
+      ...local.reviewsBySlug,
+      [slug]: [review, ...(local.reviewsBySlug[slug] || []).filter((r) => r.id !== review.id)],
+    },
+    deletedIds: local.deletedIds.filter((id) => id !== review.id),
+  };
+  writeLocalReviewsStore(next);
+
+  if (supabase) {
+    try {
+      await supabase.rpc('submit_product_review', {
+        p_slug: slug,
+        p_review: review,
+      });
+    } catch {
+      // Fallback safely when migration RPC is not installed yet
+    }
+  }
+  return next;
+}
+
+export async function updateProductReviewHelpfulInStore(
+  slug: string,
+  reviewsForSlug: ProductReview[],
+  reviewId: string
+): Promise<ProductReviewsStore> {
+  const local = readLocalReviewsStore();
+  const next: ProductReviewsStore = {
+    reviewsBySlug: {
+      ...local.reviewsBySlug,
+      [slug]: reviewsForSlug,
+    },
+    deletedIds: local.deletedIds,
+  };
+  writeLocalReviewsStore(next);
+
+  if (supabase) {
+    try {
+      await supabase.rpc('vote_product_review_helpful', {
+        p_slug: slug,
+        p_review_id: reviewId,
+      });
+    } catch {
+      // ignore if RPC not installed yet
+    }
+  }
+  return next;
+}
+
+export async function deleteProductReviewAsAdmin(
+  slug: string,
+  reviewId: string
+): Promise<{ synced: boolean; store: ProductReviewsStore; error?: string }> {
+  const remote = await getProductReviewsStoreFromSupabase();
+  const merged = mergeReviewsStores(remote, readLocalReviewsStore());
+  const updatedBySlug: Record<string, ProductReview[]> = { ...merged.reviewsBySlug };
+  if (updatedBySlug[slug]) {
+    updatedBySlug[slug] = updatedBySlug[slug].filter((r) => r.id !== reviewId);
+    if (updatedBySlug[slug].length === 0) delete updatedBySlug[slug];
+  }
+  // Remove across any slug if duplicated (e.g., fallback)
+  for (const key of Object.keys(updatedBySlug)) {
+    updatedBySlug[key] = updatedBySlug[key].filter((r) => r.id !== reviewId);
+    if (updatedBySlug[key].length === 0) delete updatedBySlug[key];
+  }
+
+  const nextStore: ProductReviewsStore = {
+    reviewsBySlug: updatedBySlug,
+    deletedIds: Array.from(new Set([...merged.deletedIds, reviewId])),
+  };
+  return saveProductReviewsStoreToSupabase(nextStore);
 }
 
 // ─── FOOTWEAR SIZE GUIDES ─────────────────────────────────────────────────────
