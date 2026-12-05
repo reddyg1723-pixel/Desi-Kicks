@@ -1,4 +1,3 @@
-import { MobileSearch } from '../components/MobileSearch';
 import { Hero } from '../components/Hero';
 import { GenderSelection } from '../components/GenderSelection';
 import { BestSellers } from '../components/BestSellers';
@@ -13,7 +12,6 @@ export function LandingPage() {
         description="Shop CraftYourSole for handcrafted Indian footwear — festive juttis & mojaris, leather loafers, women's block heels, daily comfort slip-ons, and athletic runners with pan-India delivery."
         canonicalPath="/"
       />
-      <MobileSearch />
       <main className="pb-8 sm:pb-12 md:pb-16">
         <Hero />
         <GenderSelection />

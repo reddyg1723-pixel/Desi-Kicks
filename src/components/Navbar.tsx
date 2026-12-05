@@ -1,6 +1,7 @@
 import { useState, useRef, useMemo } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Icon } from './ui/Icon';
+import { SearchBar } from './SearchBar';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useAuth } from '../context/AuthContext';
@@ -221,6 +222,9 @@ export function Navbar() {
             isMegaOpen ? 'text-white' : 'text-gray-700'
           }`}
         >
+          {/* Desktop Search (every page) */}
+          <SearchBar variant="desktop" onDarkBackground={isMegaOpen} />
+
           {/* Desktop Actions */}
           <div className="hidden md:flex items-center gap-1.5 sm:gap-2.5">
             {/* 1. Profile */}

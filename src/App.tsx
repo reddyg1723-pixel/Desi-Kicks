@@ -26,6 +26,7 @@ import {
 import { NotFoundPage } from './routes/NotFoundPage';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { Navbar } from './components/Navbar';
+import { SearchBar } from './components/SearchBar';
 import { Footer } from './components/Footer';
 import { BottomNav } from './components/BottomNav';
 import { CartProvider } from './context/CartContext';
@@ -102,6 +103,8 @@ function CustomerLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-white flex flex-col justify-between">
       <Navbar />
+      {/* Mobile search bar on every storefront page (desktop search lives in the Navbar) */}
+      <SearchBar variant="mobile" />
       <div className="flex-1 pb-16 md:pb-0">
         {children}
       </div>
