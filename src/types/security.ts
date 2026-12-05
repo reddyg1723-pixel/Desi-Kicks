@@ -6,6 +6,7 @@ export type AuditActionType =
   | 'FOOTER_UPDATE'
   | 'FAQ_MUTATION'
   | 'CATEGORY_MUTATION'
+  | 'SIZE_GUIDE_MUTATION'
   | 'SECURITY_SETTINGS'
   | 'SYSTEM_CONFIG'
   | 'AUTH_EVENT';
@@ -18,6 +19,7 @@ export type AuditEntityType =
   | 'footer'
   | 'faq'
   | 'category'
+  | 'size_guide'
   | 'settings'
   | 'auth'
   | 'system';

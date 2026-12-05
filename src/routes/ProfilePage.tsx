@@ -8,6 +8,7 @@ import { useCart } from '../context/CartContext';
 import { useOrders } from '../context/OrderContext';
 import { useAuth } from '../context/AuthContext';
 import { useWishlist, type WishlistItem } from '../context/WishlistContext';
+import { useSizeGuide } from '../context/SizeGuideContext';
 import {
   createReturnExchangeInSupabase,
   getCustomerRewardsFromSupabase,
@@ -18,6 +19,8 @@ import { SizeGuidePanel } from '../components/SizeGuidePanel';
 import {
   recommendSizeFromFootLength,
   type SizeGuideCategoryId,
+  type SizeGuideCategoryMeta,
+  type SizeGuideRow,
 } from '../constants/sizeGuide';
 import type { Order, OrderStatus } from '../types/order';
 import { calculateEligibleEarnCoins, type CustomerRewardsSummary } from '../types/rewards';
@@ -252,8 +255,10 @@ function suggestExchangeSize(currentSize: string, fallback: string): string {
 function suggestSizeFromLength(
   lengthCm: number,
   category: SizeGuideCategoryId = 'men',
+  rowsByCategory?: Record<string, SizeGuideRow[]>,
+  categories?: SizeGuideCategoryMeta[],
 ): { size: string; targetCm: number; bufferCm: number } | null {
-  const rec = recommendSizeFromFootLength(lengthCm, category);
+  const rec = recommendSizeFromFootLength(lengthCm, category, undefined, rowsByCategory, categories);
   if (!rec) return null;
   return {
     size: rec.recommendedRow.sizeLabel.replace(/\s*\(.*?\)\s*/g, '').trim(),
@@ -610,8 +615,17 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
     handleUpdateFitProfile({ footLengthCm: normalized });
   };
 
+  const { categories: sizeGuideCategories, rowsByCategory: sizeGuideRows } = useSizeGuide();
   const [fitCategory, setFitCategory] = useState<SizeGuideCategoryId>('men');
-  const fitSuggestion = suggestSizeFromLength(Number(fitProfile.footLengthCm), fitCategory);
+  const activeFitCategory = sizeGuideCategories.some((c) => c.id === fitCategory)
+    ? fitCategory
+    : (sizeGuideCategories[0]?.id ?? 'men');
+  const fitSuggestion = suggestSizeFromLength(
+    Number(fitProfile.footLengthCm),
+    activeFitCategory,
+    sizeGuideRows,
+    sizeGuideCategories,
+  );
   const suggestedSize = fitSuggestion?.size ?? null;
 
   const handleSaveSettings = (e: React.FormEvent) => {
@@ -1525,26 +1539,18 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                     </div>
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                       <span className="text-[11px] font-semibold text-gray-500 mr-1">Match against:</span>
-                      {(
-                        [
-                          ['men', 'Men / India'],
-                          ['women', 'Women'],
-                          ['youth', 'Youth / Petite'],
-                          ['kids', 'Kids (Small)'],
-                          ['eu', 'EU (15–20)'],
-                        ] as const
-                      ).map(([id, label]) => (
+                      {sizeGuideCategories.map((cat) => (
                         <button
-                          key={id}
+                          key={cat.id}
                           type="button"
-                          onClick={() => setFitCategory(id)}
+                          onClick={() => setFitCategory(cat.id)}
                           className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
-                            fitCategory === id
+                            activeFitCategory === cat.id
                               ? 'bg-gray-900 text-white'
                               : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                           }`}
                         >
-                          {label}
+                          {cat.shortLabel}
                         </button>
                       ))}
                     </div>
@@ -1580,7 +1586,7 @@ export function ProfilePage({ onBackToHome, onNavigateToCart }: ProfilePageProps
                     Browse Men, Women, Youth/Petite, Kids, and EU charts below. Raw foot length automatically includes +0.5 cm for adults and +1.0 cm growing room for kids.
                   </p>
                   <SizeGuidePanel
-                    initialCategory={fitCategory}
+                    initialCategory={activeFitCategory}
                     selectedSize={fitProfile.size}
                     compact
                     onSelectSize={(sizeLabel) => {

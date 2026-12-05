@@ -48,7 +48,9 @@ export function AdminHeader({
                       ? 'Footer & Navigation CMS'
                       : activeSection === 'faqs'
                         ? 'FAQs & Help Center'
-                      : activeSection === 'security'
+                        : activeSection === 'size-guide'
+                          ? 'Footwear Size Guide'
+                          : activeSection === 'security'
                         ? 'Security & Audit Controls'
                         : activeSection === 'finance'
                           ? 'Finance & Accounts'
@@ -69,6 +71,7 @@ export function AdminHeader({
           {activeSection === 'banners' && `${heroSlidesCount} banners (${activeHeroSlidesCount} live on homepage)`}
           {activeSection === 'footer' && 'Live edit footer navigation, links, social profiles, and legal disclaimers'}
           {activeSection === 'faqs' && 'Add, edit, reorder, and publish customer FAQ questions & answers'}
+          {activeSection === 'size-guide' && 'Edit footwear sizing charts, foot-length cm ranges, comfort buffers, and notes'}
           {activeSection === 'security' && 'Merchant audit trails, 2FA guard, session monitor, fraud engine & database recovery'}
           {activeSection === 'finance' && 'Revenue, profit & loss, COD/prepaid tracking, GST and expense logs'}
           {activeSection === 'team' && 'Invite admins and choose what each person can access'}

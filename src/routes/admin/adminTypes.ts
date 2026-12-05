@@ -12,6 +12,7 @@ export type AdminSection =
   | 'banners'
   | 'footer'
   | 'faqs'
+  | 'size-guide'
   | 'finance'
   | 'security'
   | 'team'

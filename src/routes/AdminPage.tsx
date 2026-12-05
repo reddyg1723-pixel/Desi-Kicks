@@ -54,6 +54,7 @@ import { CouponsSection } from './admin/CouponsSection';
 import { ReturnsSection } from './admin/ReturnsSection';
 import { FooterSection } from './admin/FooterSection';
 import { FaqsSection } from './admin/FaqsSection';
+import { SizeGuideSection } from './admin/SizeGuideSection';
 import { SecuritySection } from './admin/SecuritySection';
 import {
   logAdminActivity,
@@ -367,6 +368,7 @@ export function AdminPage() {
     if (path.includes('/admin/banners')) return 'banners';
     if (path.includes('/admin/footer')) return 'footer';
     if (path.includes('/admin/faqs')) return 'faqs';
+    if (path.includes('/admin/size-guide')) return 'size-guide';
     if (path.includes('/admin/security')) return 'security';
     if (path.includes('/admin/finance')) return 'finance';
     if (path.includes('/admin/team')) return 'team';
@@ -786,6 +788,7 @@ export function AdminPage() {
     { id: 'banners', label: 'Hero Banners', icon: 'lifestyle', path: '/admin/banners', count: heroSlides.length, allowed: can('banners.manage') },
     { id: 'footer', label: 'Footer CMS', icon: 'edit', path: '/admin/footer', allowed: can('footer.manage') },
     { id: 'faqs', label: 'FAQs', icon: 'help_circle', path: '/admin/faqs', allowed: can('faqs.manage') || can('footer.manage') || access.isSuper },
+    { id: 'size-guide', label: 'Size Guide', icon: 'ruler', path: '/admin/size-guide', allowed: can('catalog.manage') || can('footer.manage') || access.isSuper },
     { id: 'finance', label: 'Finance', icon: 'card', path: '/admin/finance', allowed: can('finance.view') },
     { id: 'security', label: 'Security & Logs', icon: 'shield', path: '/admin/security', allowed: canViewSecurity },
     { id: 'team', label: 'Team & Roles', icon: 'person', path: '/admin/team', allowed: access.isSuper && access.mode === 'rbac' },
@@ -989,6 +992,14 @@ export function AdminPage() {
                 can('faqs.manage') || can('footer.manage') || access.isSuper,
                 'FAQs',
                 <FaqsSection showToast={showToast} />
+              )}
+            />
+            <Route
+              path="size-guide"
+              element={guard(
+                can('catalog.manage') || can('footer.manage') || access.isSuper,
+                'Size Guide',
+                <SizeGuideSection showToast={showToast} />
               )}
             />
             <Route

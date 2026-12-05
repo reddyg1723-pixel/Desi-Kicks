@@ -8,6 +8,7 @@ import { useProductCatalog } from '../context/ProductContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useDelivery } from '../context/DeliveryContext';
+import { useSizeGuide } from '../context/SizeGuideContext';
 import { formatDeliveryHeadline } from '../types/delivery';
 import { SAMPLE_PRODUCT_REVIEWS } from '../constants/productReviews';
 import { SizeGuidePanel } from '../components/SizeGuidePanel';
@@ -57,6 +58,7 @@ function ProductDetailContent({ product }: { product: Product }) {
   const productKey = product.id || product.slug || product.name;
   const isWishlisted = isInWishlist(productKey);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
+  const { categories: sizeGuideCategories } = useSizeGuide();
   const [is3DViewerOpen, setIs3DViewerOpen] = useState(false);
   const [shareToast, setShareToast] = useState(false);
   const [addedToast, setAddedToast] = useState(false);
@@ -846,7 +848,7 @@ function ProductDetailContent({ product }: { product: Product }) {
 
             <div className="mb-6">
               <SizeGuidePanel
-                initialCategory={inferSizeGuideCategory(product)}
+                initialCategory={inferSizeGuideCategory(product, sizeGuideCategories.map((c) => c.id))}
                 selectedSize={selectedSize}
                 compact
                 onSelectSize={(sizeLabel) => {

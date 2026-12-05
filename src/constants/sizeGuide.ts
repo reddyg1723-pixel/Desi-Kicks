@@ -1,11 +1,14 @@
-export type SizeGuideCategoryId = 'men' | 'women' | 'youth' | 'kids' | 'eu';
+export type SizeGuideCategoryId = string;
 
 export interface SizeGuideRow {
+  id?: string;
   category: SizeGuideCategoryId;
   sizeLabel: string;
   minCm: number;
   maxCm: number;
   notes?: string;
+  displayOrder?: number;
+  isActive?: boolean;
 }
 
 export interface SizeGuideCategoryMeta {
@@ -13,14 +16,64 @@ export interface SizeGuideCategoryMeta {
   label: string;
   shortLabel: string;
   subtitle: string;
-  /** Default growing/comfort buffer added to raw foot length in cm (Rule 1). */
+  /** Default growing/comfort buffer added to raw foot length in cm. */
   defaultBufferCm: number;
   bufferLabel: string;
   isKids: boolean;
+  categoryOrder?: number;
+}
+
+export interface SizeGuideEntry {
+  id: string;
+  category: SizeGuideCategoryId;
+  categoryLabel: string;
+  categoryShortLabel: string;
+  categorySubtitle: string;
+  bufferCm: number;
+  isKids: boolean;
+  sizeLabel: string;
+  minCm: number;
+  maxCm: number;
+  notes: string;
+  categoryOrder: number;
+  displayOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NewSizeGuideEntryInput {
+  category: SizeGuideCategoryId;
+  categoryLabel: string;
+  categoryShortLabel: string;
+  categorySubtitle: string;
+  bufferCm: number;
+  isKids: boolean;
+  sizeLabel: string;
+  minCm: number;
+  maxCm: number;
+  notes?: string;
+  categoryOrder?: number;
+  displayOrder?: number;
+  isActive?: boolean;
+}
+
+export interface SizeGuideCategorySettingsInput {
+  categoryLabel: string;
+  categoryShortLabel: string;
+  categorySubtitle: string;
+  bufferCm: number;
+  isKids: boolean;
+  categoryOrder: number;
 }
 
 export const ADULT_BUFFER_CM = 0.5;
 export const KIDS_BUFFER_CM = 1.0;
+
+export function formatBufferLabel(bufferCm: number, isKids: boolean): string {
+  const room = isKids ? 'kids growing room buffer' : 'adult comfort buffer';
+  return `+${bufferCm.toFixed(1)} cm ${room} applied automatically`;
+}
 
 export const SIZE_GUIDE_CATEGORIES: SizeGuideCategoryMeta[] = [
   {
@@ -31,6 +84,7 @@ export const SIZE_GUIDE_CATEGORIES: SizeGuideCategoryMeta[] = [
     defaultBufferCm: ADULT_BUFFER_CM,
     bufferLabel: '+0.5 cm adult comfort buffer applied automatically',
     isKids: false,
+    categoryOrder: 1,
   },
   {
     id: 'women',
@@ -40,6 +94,7 @@ export const SIZE_GUIDE_CATEGORIES: SizeGuideCategoryMeta[] = [
     defaultBufferCm: ADULT_BUFFER_CM,
     bufferLabel: '+0.5 cm adult comfort buffer applied automatically',
     isKids: false,
+    categoryOrder: 2,
   },
   {
     id: 'youth',
@@ -49,6 +104,7 @@ export const SIZE_GUIDE_CATEGORIES: SizeGuideCategoryMeta[] = [
     defaultBufferCm: KIDS_BUFFER_CM,
     bufferLabel: '+1.0 cm growing room buffer (switchable to +0.5 cm for petite adults)',
     isKids: true,
+    categoryOrder: 3,
   },
   {
     id: 'kids',
@@ -58,6 +114,7 @@ export const SIZE_GUIDE_CATEGORIES: SizeGuideCategoryMeta[] = [
     defaultBufferCm: KIDS_BUFFER_CM,
     bufferLabel: '+1.0 cm kids growing room buffer applied automatically',
     isKids: true,
+    categoryOrder: 4,
   },
   {
     id: 'eu',
@@ -67,10 +124,11 @@ export const SIZE_GUIDE_CATEGORIES: SizeGuideCategoryMeta[] = [
     defaultBufferCm: KIDS_BUFFER_CM,
     bufferLabel: '+1.0 cm kids growing room buffer applied automatically',
     isKids: true,
+    categoryOrder: 5,
   },
 ];
 
-export const SIZE_GUIDE_ROWS: Record<SizeGuideCategoryId, SizeGuideRow[]> = {
+export const SIZE_GUIDE_ROWS: Record<string, SizeGuideRow[]> = {
   eu: [
     { category: 'eu', sizeLabel: 'EU 15', minCm: 8.0, maxCm: 8.0, notes: 'Single value (8.0 cm)' },
     { category: 'eu', sizeLabel: 'EU 16', minCm: 8.5, maxCm: 9.0 },
@@ -123,6 +181,102 @@ export const SIZE_GUIDE_ROWS: Record<SizeGuideCategoryId, SizeGuideRow[]> = {
   ],
 };
 
+/** Offline fallback entries built once from the default chart above. */
+export const DEFAULT_SIZE_GUIDE_ENTRIES: SizeGuideEntry[] = SIZE_GUIDE_CATEGORIES.flatMap(
+  (meta, catIdx) => {
+    const rows = SIZE_GUIDE_ROWS[meta.id] ?? [];
+    return rows.map((row, rowIdx) => ({
+      id: `default-${meta.id}-${rowIdx + 1}`,
+      category: meta.id,
+      categoryLabel: meta.label,
+      categoryShortLabel: meta.shortLabel,
+      categorySubtitle: meta.subtitle,
+      bufferCm: meta.defaultBufferCm,
+      isKids: meta.isKids,
+      sizeLabel: row.sizeLabel,
+      minCm: row.minCm,
+      maxCm: row.maxCm,
+      notes: row.notes || '',
+      categoryOrder: meta.categoryOrder ?? catIdx + 1,
+      displayOrder: rowIdx + 1,
+      isActive: true,
+      createdAt: '2026-12-05T00:00:00.000Z',
+      updatedAt: '2026-12-05T00:00:00.000Z',
+    }));
+  },
+);
+
+export function sortSizeGuideEntries(entries: SizeGuideEntry[]): SizeGuideEntry[] {
+  return [...entries].sort(
+    (a, b) =>
+      a.categoryOrder - b.categoryOrder ||
+      a.category.localeCompare(b.category) ||
+      a.displayOrder - b.displayOrder ||
+      a.minCm - b.minCm ||
+      a.sizeLabel.localeCompare(b.sizeLabel),
+  );
+}
+
+/**
+ * Derives ordered category metadata and row maps from database entries.
+ */
+export function buildSizeGuideData(
+  entries: SizeGuideEntry[],
+  includeInactive = false,
+): { categories: SizeGuideCategoryMeta[]; rowsByCategory: Record<string, SizeGuideRow[]> } {
+  const sorted = sortSizeGuideEntries(
+    includeInactive ? entries : entries.filter((e) => e.isActive),
+  );
+
+  const metaMap = new Map<string, SizeGuideCategoryMeta>();
+  const rowsByCategory: Record<string, SizeGuideRow[]> = {};
+
+  for (const entry of sorted) {
+    const catId = entry.category;
+    if (!metaMap.has(catId)) {
+      const fallbackMeta = SIZE_GUIDE_CATEGORIES.find((c) => c.id === catId);
+      const label = entry.categoryLabel.trim() || fallbackMeta?.label || catId.toUpperCase();
+      const shortLabel = entry.categoryShortLabel.trim() || fallbackMeta?.shortLabel || label;
+      const subtitle = entry.categorySubtitle.trim() || fallbackMeta?.subtitle || '';
+      const bufferCm = Number.isFinite(entry.bufferCm)
+        ? entry.bufferCm
+        : (fallbackMeta?.defaultBufferCm ?? ADULT_BUFFER_CM);
+      const isKids = entry.isKids;
+
+      metaMap.set(catId, {
+        id: catId,
+        label,
+        shortLabel,
+        subtitle,
+        defaultBufferCm: bufferCm,
+        bufferLabel:
+          catId === 'youth' && bufferCm === KIDS_BUFFER_CM
+            ? '+1.0 cm growing room buffer (switchable to +0.5 cm for petite adults)'
+            : formatBufferLabel(bufferCm, isKids),
+        isKids,
+        categoryOrder: entry.categoryOrder,
+      });
+    }
+
+    if (!rowsByCategory[catId]) rowsByCategory[catId] = [];
+    rowsByCategory[catId].push({
+      id: entry.id,
+      category: catId,
+      sizeLabel: entry.sizeLabel,
+      minCm: entry.minCm,
+      maxCm: entry.maxCm,
+      notes: entry.notes || undefined,
+      displayOrder: entry.displayOrder,
+      isActive: entry.isActive,
+    });
+  }
+
+  return {
+    categories: Array.from(metaMap.values()),
+    rowsByCategory,
+  };
+}
+
 export interface SizeRecommendationResult {
   category: SizeGuideCategoryId;
   rawFootLengthCm: number;
@@ -133,8 +287,16 @@ export interface SizeRecommendationResult {
   isAboveRange: boolean;
 }
 
-export function getCategoryMeta(category: SizeGuideCategoryId): SizeGuideCategoryMeta {
-  return SIZE_GUIDE_CATEGORIES.find((c) => c.id === category) ?? SIZE_GUIDE_CATEGORIES[0];
+export function getCategoryMeta(
+  category: SizeGuideCategoryId,
+  categories: SizeGuideCategoryMeta[] = SIZE_GUIDE_CATEGORIES,
+): SizeGuideCategoryMeta {
+  return (
+    categories.find((c) => c.id === category) ??
+    SIZE_GUIDE_CATEGORIES.find((c) => c.id === category) ??
+    categories[0] ??
+    SIZE_GUIDE_CATEGORIES[0]
+  );
 }
 
 export function formatCmRange(row: SizeGuideRow): string {
@@ -155,21 +317,24 @@ export function formatInchRange(row: SizeGuideRow): string {
 
 /**
  * Matches a raw foot length in cm against the selected sizing category.
- * Applies +0.5 cm for adult footwear and +1.0 cm for kids' / growing-room footwear
- * before finding the best-fitting size row.
+ * Applies the category's configured comfort/growing buffer before matching.
  */
 export function recommendSizeFromFootLength(
   rawFootLengthCm: number,
   category: SizeGuideCategoryId,
   bufferOverrideCm?: number,
+  rowsByCategory: Record<string, SizeGuideRow[]> = SIZE_GUIDE_ROWS,
+  categories: SizeGuideCategoryMeta[] = SIZE_GUIDE_CATEGORIES,
 ): SizeRecommendationResult | null {
   if (!Number.isFinite(rawFootLengthCm) || rawFootLengthCm <= 0) return null;
 
-  const meta = getCategoryMeta(category);
+  const meta = getCategoryMeta(category, categories);
   const bufferCm = bufferOverrideCm ?? meta.defaultBufferCm;
   const targetLengthCm = Math.round((rawFootLengthCm + bufferCm) * 10) / 10;
 
-  const rows = SIZE_GUIDE_ROWS[category];
+  const rows = [...(rowsByCategory[category] ?? [])].sort((a, b) => a.minCm - b.minCm);
+  if (rows.length === 0) return null;
+
   const first = rows[0];
   const last = rows[rows.length - 1];
 
@@ -201,48 +366,63 @@ export function sizeLabelsMatch(a?: string, b?: string): boolean {
 }
 
 /** Infers the best default size guide tab for a given product. */
-export function inferSizeGuideCategory(product?: {
-  gender?: string;
-  category?: string;
-  name?: string;
-  sizes?: string[];
-}): SizeGuideCategoryId {
-  if (!product) return 'men';
+export function inferSizeGuideCategory(
+  product?: {
+    gender?: string;
+    category?: string;
+    name?: string;
+    sizes?: string[];
+  },
+  availableCategoryIds?: SizeGuideCategoryId[],
+): SizeGuideCategoryId {
+  const resolveAvailable = (preferred: string): string => {
+    if (!availableCategoryIds || availableCategoryIds.length === 0) return preferred;
+    if (availableCategoryIds.includes(preferred)) return preferred;
+    return availableCategoryIds[0];
+  };
+
+  if (!product) return resolveAvailable('men');
   const haystack = `${product.gender ?? ''} ${product.category ?? ''} ${product.name ?? ''}`.toLowerCase();
 
   if (haystack.includes('kid') || haystack.includes('toddler') || haystack.includes('infant')) {
-    if (product.sizes?.some((s) => /^EU/i.test(s))) return 'eu';
-    if (product.sizes?.some((s) => /small/i.test(s))) return 'kids';
-    if (product.sizes?.some((s) => /^UK\s*[1-5]\b/i.test(s))) return 'youth';
-    return 'kids';
+    if (product.sizes?.some((s) => /^EU/i.test(s))) return resolveAvailable('eu');
+    if (product.sizes?.some((s) => /small/i.test(s))) return resolveAvailable('kids');
+    if (product.sizes?.some((s) => /^UK\s*[1-5]\b/i.test(s))) return resolveAvailable('youth');
+    return resolveAvailable('kids');
   }
   if (haystack.includes('women')) {
     const hasPetiteOnly =
       product.sizes?.length &&
       product.sizes.every((s) => /^UK\s*[1-5]\b/i.test(s));
-    return hasPetiteOnly ? 'youth' : 'women';
+    return resolveAvailable(hasPetiteOnly ? 'youth' : 'women');
   }
-  return 'men';
+  return resolveAvailable('men');
 }
 
 /**
  * Looks up matching cm rows for a product's listed sizes (used in Quick View).
  */
-export function getSizeRowsForProduct(product?: {
-  gender?: string;
-  category?: string;
-  name?: string;
-  sizes?: string[];
-}): { category: SizeGuideCategoryMeta; rows: SizeGuideRow[] } {
-  const categoryId = inferSizeGuideCategory(product);
-  const meta = getCategoryMeta(categoryId);
+export function getSizeRowsForProduct(
+  product?: {
+    gender?: string;
+    category?: string;
+    name?: string;
+    sizes?: string[];
+  },
+  categories: SizeGuideCategoryMeta[] = SIZE_GUIDE_CATEGORIES,
+  rowsByCategory: Record<string, SizeGuideRow[]> = SIZE_GUIDE_ROWS,
+): { category: SizeGuideCategoryMeta; rows: SizeGuideRow[] } {
+  const availableIds = categories.map((c) => c.id);
+  const categoryId = inferSizeGuideCategory(product, availableIds);
+  const meta = getCategoryMeta(categoryId, categories);
+  const categoryRows = rowsByCategory[categoryId] ?? [];
   const allRows =
     categoryId === 'women'
-      ? [...SIZE_GUIDE_ROWS.youth, ...SIZE_GUIDE_ROWS.women]
-      : SIZE_GUIDE_ROWS[categoryId];
+      ? [...(rowsByCategory.youth ?? []), ...categoryRows]
+      : categoryRows;
 
   if (!product?.sizes?.length) {
-    return { category: meta, rows: SIZE_GUIDE_ROWS[categoryId] };
+    return { category: meta, rows: categoryRows };
   }
 
   const matched = allRows.filter((row) =>
@@ -250,6 +430,6 @@ export function getSizeRowsForProduct(product?: {
   );
   return {
     category: meta,
-    rows: matched.length > 0 ? matched : SIZE_GUIDE_ROWS[categoryId],
+    rows: matched.length > 0 ? matched : categoryRows,
   };
 }

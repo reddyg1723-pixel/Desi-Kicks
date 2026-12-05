@@ -39,6 +39,7 @@ import { AuthProvider } from './context/AuthContext';
 import { FooterProvider } from './context/FooterContext';
 import { DeliveryProvider } from './context/DeliveryContext';
 import { CategoryProvider } from './context/CategoryContext';
+import { SizeGuideProvider } from './context/SizeGuideContext';
 import { ProductDetailModal } from './components/ProductDetailModal';
 
 export type PageRoute = 'landing' | 'profile' | 'cart';
@@ -121,6 +122,7 @@ function App() {
         <FooterProvider>
           <DeliveryProvider>
             <CategoryProvider>
+            <SizeGuideProvider>
             <ProductProvider>
             <HeroProvider>
               <OrderProvider>
@@ -189,6 +191,7 @@ function App() {
               </OrderProvider>
             </HeroProvider>
             </ProductProvider>
+            </SizeGuideProvider>
             </CategoryProvider>
           </DeliveryProvider>
         </FooterProvider>

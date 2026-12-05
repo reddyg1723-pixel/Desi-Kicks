@@ -6,6 +6,11 @@ import type { FooterContent } from '../types/footer';
 import type { FaqItem, NewFaqInput } from '../types/faq';
 import type { NavSection, NewCategoryInput, StoreCategoryItem } from '../types/category';
 import type { CustomerRewardsSummary, RewardTransaction } from '../types/rewards';
+import type {
+  NewSizeGuideEntryInput,
+  SizeGuideCategorySettingsInput,
+  SizeGuideEntry,
+} from '../constants/sizeGuide';
 import { sanitizeDeliverySettings, type DeliverySettings } from '../types/delivery';
 
 export interface AdminCoupon {
@@ -1847,6 +1852,203 @@ export async function adminAdjustCustomerRewardsInSupabase(input: {
     return {
       transaction: null,
       error: err instanceof Error ? err.message : 'Unable to adjust SoleCoins balance.',
+    };
+  }
+}
+
+// ─── FOOTWEAR SIZE GUIDES ─────────────────────────────────────────────────────
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapSizeGuideRow(row: any): SizeGuideEntry {
+  return {
+    id: String(row.id),
+    category: String(row.category || 'men').toLowerCase(),
+    categoryLabel: String(row.category_label ?? ''),
+    categoryShortLabel: String(row.category_short_label ?? ''),
+    categorySubtitle: String(row.category_subtitle ?? ''),
+    bufferCm: Number(row.buffer_cm ?? 0.5),
+    isKids: row.is_kids === true,
+    sizeLabel: String(row.size_label || ''),
+    minCm: Number(row.min_cm ?? 0),
+    maxCm: Number(row.max_cm ?? 0),
+    notes: String(row.notes ?? ''),
+    categoryOrder: Number(row.category_order ?? 1),
+    displayOrder: Number(row.display_order ?? 1),
+    isActive: row.is_active !== false,
+    createdAt: String(row.created_at || new Date().toISOString()),
+    updatedAt: String(row.updated_at || row.created_at || new Date().toISOString()),
+  };
+}
+
+/**
+ * Fetch storefront size guide entries from Supabase `size_guides` table.
+ */
+export async function getSizeGuidesFromSupabase(
+  includeInactive = false
+): Promise<{ items: SizeGuideEntry[]; tableReady: boolean; error?: string }> {
+  if (!supabase) {
+    return { items: [], tableReady: false, error: 'Supabase client is not configured.' };
+  }
+  try {
+    let query = supabase
+      .from('size_guides')
+      .select('*')
+      .order('category_order', { ascending: true })
+      .order('category', { ascending: true })
+      .order('display_order', { ascending: true })
+      .order('min_cm', { ascending: true });
+
+    if (!includeInactive) {
+      query = query.eq('is_active', true);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      if (isMissingTableError(error, 'size_guides')) {
+        return { items: [], tableReady: false, error: error.message };
+      }
+      return { items: [], tableReady: true, error: error.message };
+    }
+    return { items: (data || []).map(mapSizeGuideRow), tableReady: true };
+  } catch (err) {
+    return {
+      items: [],
+      tableReady: true,
+      error: err instanceof Error ? err.message : 'Failed to load size guides',
+    };
+  }
+}
+
+/**
+ * Create a new size guide row in Supabase.
+ */
+export async function createSizeGuideEntryInSupabase(
+  input: NewSizeGuideEntryInput
+): Promise<{ item: SizeGuideEntry | null; error?: string }> {
+  if (!supabase) return { item: null, error: 'Supabase is not configured.' };
+  try {
+    const { data, error } = await supabase
+      .from('size_guides')
+      .insert({
+        category: input.category.trim().toLowerCase(),
+        category_label: input.categoryLabel.trim(),
+        category_short_label: input.categoryShortLabel.trim(),
+        category_subtitle: input.categorySubtitle.trim(),
+        buffer_cm: input.bufferCm,
+        is_kids: input.isKids,
+        size_label: input.sizeLabel.trim(),
+        min_cm: input.minCm,
+        max_cm: input.maxCm,
+        notes: (input.notes ?? '').trim(),
+        category_order: input.categoryOrder ?? 1,
+        display_order: input.displayOrder ?? 1,
+        is_active: input.isActive ?? true,
+      })
+      .select()
+      .single();
+
+    if (error || !data) {
+      return { item: null, error: error?.message || 'Unable to create size guide entry.' };
+    }
+    return { item: mapSizeGuideRow(data) };
+  } catch (err) {
+    return {
+      item: null,
+      error: err instanceof Error ? err.message : 'Unable to create size guide entry.',
+    };
+  }
+}
+
+/**
+ * Update a single size guide row in Supabase.
+ */
+export async function updateSizeGuideEntryInSupabase(
+  id: string,
+  updates: Partial<NewSizeGuideEntryInput>
+): Promise<{ item: SizeGuideEntry | null; error?: string }> {
+  if (!supabase) return { item: null, error: 'Supabase is not configured.' };
+  try {
+    const payload: Record<string, unknown> = {};
+    if (updates.category !== undefined) payload.category = updates.category.trim().toLowerCase();
+    if (updates.categoryLabel !== undefined) payload.category_label = updates.categoryLabel.trim();
+    if (updates.categoryShortLabel !== undefined) payload.category_short_label = updates.categoryShortLabel.trim();
+    if (updates.categorySubtitle !== undefined) payload.category_subtitle = updates.categorySubtitle.trim();
+    if (updates.bufferCm !== undefined) payload.buffer_cm = updates.bufferCm;
+    if (updates.isKids !== undefined) payload.is_kids = updates.isKids;
+    if (updates.sizeLabel !== undefined) payload.size_label = updates.sizeLabel.trim();
+    if (updates.minCm !== undefined) payload.min_cm = updates.minCm;
+    if (updates.maxCm !== undefined) payload.max_cm = updates.maxCm;
+    if (updates.notes !== undefined) payload.notes = updates.notes.trim();
+    if (updates.categoryOrder !== undefined) payload.category_order = updates.categoryOrder;
+    if (updates.displayOrder !== undefined) payload.display_order = updates.displayOrder;
+    if (updates.isActive !== undefined) payload.is_active = updates.isActive;
+
+    const { data, error } = await supabase
+      .from('size_guides')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error || !data) {
+      return { item: null, error: error?.message || 'Unable to update size guide entry.' };
+    }
+    return { item: mapSizeGuideRow(data) };
+  } catch (err) {
+    return {
+      item: null,
+      error: err instanceof Error ? err.message : 'Unable to update size guide entry.',
+    };
+  }
+}
+
+/**
+ * Update shared category settings (label, subtitle, buffer cm, kids toggle, tab order)
+ * across all rows belonging to a category in `public.size_guides`.
+ */
+export async function updateSizeGuideCategoryMetaInSupabase(
+  category: string,
+  settings: SizeGuideCategorySettingsInput
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  try {
+    const { error } = await supabase
+      .from('size_guides')
+      .update({
+        category_label: settings.categoryLabel.trim(),
+        category_short_label: settings.categoryShortLabel.trim(),
+        category_subtitle: settings.categorySubtitle.trim(),
+        buffer_cm: settings.bufferCm,
+        is_kids: settings.isKids,
+        category_order: settings.categoryOrder,
+      })
+      .eq('category', category.trim().toLowerCase());
+
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to update category settings.',
+    };
+  }
+}
+
+/**
+ * Delete a size guide row from Supabase.
+ */
+export async function deleteSizeGuideEntryFromSupabase(
+  id: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  try {
+    const { error } = await supabase.from('size_guides').delete().eq('id', id);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to delete size guide entry.',
     };
   }
 }

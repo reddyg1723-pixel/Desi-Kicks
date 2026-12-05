@@ -5,6 +5,7 @@ import type { ProductDetails } from '../context/ProductModalContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useDelivery } from '../context/DeliveryContext';
+import { useSizeGuide } from '../context/SizeGuideContext';
 import { formatDeliveryHeadline } from '../types/delivery';
 import { Icon } from './ui/Icon';
 import { getEnrichedProductDetails } from '../constants/productCatalog';
@@ -19,6 +20,7 @@ function ProductDetailModalInner({
 }) {
   const { addToCart } = useCart();
   const { deliverySettings } = useDelivery();
+  const { categories: sizeGuideCategories, rowsByCategory: sizeGuideRows } = useSizeGuide();
   const navigate = useNavigate();
 
   const product = useMemo(() => getEnrichedProductDetails(productDetails), [productDetails]);
@@ -235,7 +237,11 @@ function ProductDetailModalInner({
               <p className="mt-2 text-xs text-gray-500">UK / India sizes · Fits true to size; between sizes, go up.</p>
 
               {showSizeGuide && (() => {
-                const { category: sizeMeta, rows: guideRows } = getSizeRowsForProduct(product);
+                const { category: sizeMeta, rows: guideRows } = getSizeRowsForProduct(
+                  product,
+                  sizeGuideCategories,
+                  sizeGuideRows,
+                );
                 return (
                   <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3 text-[11px]">
                     <div className="mb-2 flex items-center justify-between gap-2">

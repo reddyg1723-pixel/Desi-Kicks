@@ -239,6 +239,29 @@ CREATE TABLE IF NOT EXISTS public.reward_transactions (
 CREATE INDEX IF NOT EXISTS idx_reward_tx_email ON public.reward_transactions(lower(customer_email), created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_reward_tx_order ON public.reward_transactions(order_number);
 
+-- 11E. SIZE GUIDES TABLE (Storefront & Admin Editable Footwear Size Charts)
+CREATE TABLE IF NOT EXISTS public.size_guides (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    category TEXT NOT NULL,
+    category_label TEXT NOT NULL DEFAULT '',
+    category_short_label TEXT NOT NULL DEFAULT '',
+    category_subtitle TEXT NOT NULL DEFAULT '',
+    buffer_cm NUMERIC(4,2) NOT NULL DEFAULT 0.50 CHECK (buffer_cm >= 0 AND buffer_cm <= 5),
+    is_kids BOOLEAN NOT NULL DEFAULT FALSE,
+    size_label TEXT NOT NULL,
+    min_cm NUMERIC(5,2) NOT NULL CHECK (min_cm > 0),
+    max_cm NUMERIC(5,2) NOT NULL CHECK (max_cm >= min_cm),
+    notes TEXT NOT NULL DEFAULT '',
+    category_order INTEGER NOT NULL DEFAULT 1,
+    display_order INTEGER NOT NULL DEFAULT 1,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    UNIQUE (category, size_label)
+);
+
+CREATE INDEX IF NOT EXISTS idx_size_guides_order ON public.size_guides(category_order, category, is_active, display_order, min_cm);
+
 -- 12. ENABLE ROW LEVEL SECURITY (RLS)
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.product_variants ENABLE ROW LEVEL SECURITY;
@@ -253,6 +276,7 @@ ALTER TABLE public.fraud_blocklist ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.faqs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reward_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.size_guides ENABLE ROW LEVEL SECURITY;
 
 -- 9. RLS POLICIES (Safe for re-running)
 
@@ -387,6 +411,18 @@ DROP POLICY IF EXISTS "Allow read reward_transactions" ON public.reward_transact
 CREATE POLICY "Allow read reward_transactions"
     ON public.reward_transactions FOR SELECT
     USING (true);
+
+-- Size Guides Policies: Public can read active entries, Admins can manage
+DROP POLICY IF EXISTS "Allow public read on size_guides" ON public.size_guides;
+CREATE POLICY "Allow public read on size_guides"
+    ON public.size_guides FOR SELECT
+    USING (true);
+
+DROP POLICY IF EXISTS "Allow manage size_guides" ON public.size_guides;
+CREATE POLICY "Allow manage size_guides"
+    ON public.size_guides FOR ALL
+    USING (true)
+    WITH CHECK (true);
 
 -- Seed Default Footer Settings
 INSERT INTO public.site_settings (key, value)
