@@ -165,22 +165,75 @@ async function resolveWarehouseId(
   return undefined;
 }
 
+export interface NimbusPostConnectionStatus {
+  configured: boolean;
+  connected: boolean;
+  warehouses: { id: string; name: string; status: string; isPrimary: boolean }[];
+  message: string;
+}
+
 /**
- * Verify NimbusPost v2 credentials are active
+ * Verify NimbusPost v2 credentials are active and return resolved warehouses.
  */
-export async function verifyNimbusPostConnection(): Promise<boolean> {
+export async function checkNimbusPostStatus(): Promise<NimbusPostConnectionStatus> {
   const creds = getNimbusPostCredentials();
-  if (!creds) return false;
+  if (!creds) {
+    return {
+      configured: false,
+      connected: false,
+      warehouses: [],
+      message: 'Missing VITE_NIMBUSPOST_API_KEY or VITE_NIMBUSPOST_API_SECRET in environment.',
+    };
+  }
 
   try {
     const res = await fetch(`${API_BASE}/warehouses`, {
       method: 'GET',
       headers: buildAuthHeaders(creds),
     });
-    return res.ok;
-  } catch {
-    return false;
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json?.success === false) {
+      return {
+        configured: true,
+        connected: false,
+        warehouses: [],
+        message: json?.message || json?.error?.detail || `NimbusPost returned HTTP ${res.status}`,
+      };
+    }
+
+    const list: NimbusPostWarehouse[] = Array.isArray(json?.data) ? json.data : [];
+    const warehouses = list.map((w) => ({
+      id: String(w.warehouse_id || ''),
+      name: String(w.name || w.display_name || w.warehouse_code || 'Unnamed Warehouse'),
+      status: String(w.status || 'unknown'),
+      isPrimary: Boolean(w.is_primary),
+    }));
+
+    return {
+      configured: true,
+      connected: true,
+      warehouses,
+      message:
+        warehouses.length > 0
+          ? `Connected (${warehouses.length} warehouse${warehouses.length === 1 ? '' : 's'})`
+          : 'Connected (no warehouses configured in NimbusPost)',
+    };
+  } catch (err) {
+    return {
+      configured: true,
+      connected: false,
+      warehouses: [],
+      message: err instanceof Error ? err.message : 'Network error reaching /api/nimbuspost',
+    };
   }
+}
+
+/**
+ * Verify NimbusPost v2 credentials are active
+ */
+export async function verifyNimbusPostConnection(): Promise<boolean> {
+  const status = await checkNimbusPostStatus();
+  return status.connected;
 }
 
 /**

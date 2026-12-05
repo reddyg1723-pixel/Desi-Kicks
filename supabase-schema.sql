@@ -77,6 +77,9 @@ CREATE TABLE IF NOT EXISTS public.orders (
     payment_status TEXT NOT NULL DEFAULT 'PENDING',
     order_status TEXT NOT NULL DEFAULT 'PENDING',
     estimated_delivery TEXT,
+    awb_code TEXT,
+    courier_name TEXT,
+    tracking_url TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 

@@ -582,13 +582,21 @@ export async function saveOrderToSupabase(order: Order): Promise<boolean> {
         coins_redeemed: order.coinsRedeemed ?? 0,
         coins_discount: order.coinsDiscount ?? 0,
         coins_earned: order.coinsEarned ?? 0,
+        awb_code: order.awbCode ?? null,
+        courier_name: order.courierName ?? null,
+        tracking_url: order.trackingUrl ?? null,
       },
     ]);
 
     if (!error) return true;
 
-    // Fallback when 20261205_03_rewards_ledger.sql columns are not installed yet
-    if (/coins_redeemed|coins_discount|coins_earned/i.test(error.message || '') && (order.coinsRedeemed ?? 0) === 0) {
+    // Fallback when optional reward or courier columns are not installed yet
+    if (
+      /coins_redeemed|coins_discount|coins_earned|awb_code|courier_name|tracking_url/i.test(
+        error.message || ''
+      ) &&
+      (order.coinsRedeemed ?? 0) === 0
+    ) {
       const { error: fallbackError } = await supabase.from('orders').insert([basePayload]);
       if (!fallbackError) return true;
       console.warn('[Supabase] Save order fallback error:', fallbackError.message);
@@ -821,6 +829,9 @@ function mapRowToOrder(row: Record<string, unknown>): Order {
     orderStatus: (row.order_status as Order['orderStatus']) || 'PENDING',
     createdAt: String(row.created_at || new Date().toISOString()),
     estimatedDelivery: row.estimated_delivery ? String(row.estimated_delivery) : '3-5 Business Days',
+    awbCode: row.awb_code ? String(row.awb_code) : undefined,
+    courierName: row.courier_name ? String(row.courier_name) : undefined,
+    trackingUrl: row.tracking_url ? String(row.tracking_url) : undefined,
   };
 }
 

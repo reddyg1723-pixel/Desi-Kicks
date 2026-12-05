@@ -1,5 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Icon } from './ui/Icon';
+import {
+  trackNimbusPostOrder,
+  type NimbusPostTrackingResponse,
+} from '../services/nimbuspost';
 import type { Order } from '../types/order';
 
 interface OrderTrackingModalProps {
@@ -10,14 +14,31 @@ interface OrderTrackingModalProps {
 
 export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModalProps) {
   const [copied, setCopied] = useState(false);
+  const [liveTracking, setLiveTracking] = useState<NimbusPostTrackingResponse | null>(null);
+
+  const trackingRef = isOpen && order ? order.awbCode || order.orderNumber : '';
+
+  useEffect(() => {
+    if (!trackingRef) return;
+    let mounted = true;
+    trackNimbusPostOrder(trackingRef)
+      .then((res) => {
+        if (mounted && res) setLiveTracking(res);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, [trackingRef]);
 
   if (!isOpen || !order) return null;
 
   const hasAwb = Boolean(order.awbCode && order.awbCode.trim() !== '' && !order.awbCode.startsWith('SR-') && !order.awbCode.startsWith('NP-'));
   const awb = order.awbCode || '';
-  const courier = order.courierName || 'NimbusPost Logistics (BlueDart / Delhivery)';
+  const courier = liveTracking?.courier || order.courierName || 'NimbusPost Logistics (BlueDart / Delhivery)';
   const trackingUrl =
     order.trackingUrl ||
+    liveTracking?.trackingUrl ||
     (hasAwb
       ? `https://app.nimbuspost.com/track/${awb}`
       : 'https://app.nimbuspost.com/orders');
@@ -138,7 +159,11 @@ export function OrderTrackingModal({ order, isOpen, onClose }: OrderTrackingModa
 
               <span className="inline-flex items-center gap-1.5 bg-emerald-500/20 text-emerald-400 text-xs font-bold px-3 py-1 rounded-full border border-emerald-500/30">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>{order.orderStatus === 'DELIVERED' ? 'Delivered' : 'In Transit'}</span>
+                <span>
+                  {order.orderStatus === 'DELIVERED'
+                    ? 'Delivered'
+                    : liveTracking?.currentStatus || 'In Transit'}
+                </span>
               </span>
             </div>
 
