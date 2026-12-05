@@ -651,21 +651,26 @@ function ProductDetailContent({ product }: { product: Product }) {
                   <p className="text-lg leading-relaxed text-gray-900">{product.story}</p>
                   <p>{product.description}</p>
                   <p className="border-l-2 border-primary pl-4 text-sm text-gray-600">
-                    Every {SITE_NAME} pair is stitched by generational artisans in India’s traditional
-                    leather-craft hubs. Choosing us supports fair artisan wages and keeps the craft alive.
+                    {product.craftNote?.trim() ||
+                      `Every ${SITE_NAME} pair is stitched by generational artisans in India’s traditional leather-craft hubs. Choosing us supports fair artisan wages and keeps the craft alive.`}
                   </p>
                 </div>
               )}
 
               {activeTab === 'specs' && (
-                <dl className="divide-y divide-gray-100">
-                  {specs.map((s) => (
-                    <div key={s.label} className="grid grid-cols-[120px_1fr] gap-4 py-3 text-sm">
-                      <dt className="text-gray-500">{s.label}</dt>
-                      <dd className="font-medium text-gray-900">{s.value}</dd>
-                    </div>
-                  ))}
-                </dl>
+                <div className="space-y-4">
+                  {product.materialsNote?.trim() && (
+                    <p className="text-sm text-gray-600">{product.materialsNote}</p>
+                  )}
+                  <dl className="divide-y divide-gray-100">
+                    {specs.map((s) => (
+                      <div key={s.label} className="grid grid-cols-[120px_1fr] gap-4 py-3 text-sm">
+                        <dt className="text-gray-500">{s.label}</dt>
+                        <dd className="font-medium text-gray-900">{s.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
               )}
 
               {activeTab === 'styling' && (
@@ -676,28 +681,36 @@ function ProductDetailContent({ product }: { product: Product }) {
                     </p>
                   )}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-sm">
-                    <div>
-                      <p className="font-semibold text-gray-900">Traditional attire</p>
-                      <p className="mt-1 text-gray-500">Raw-silk sherwanis, kurtas and pathanis.</p>
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-900">Indo-western</p>
-                      <p className="mt-1 text-gray-500">Linen trousers, tapered chinos and Nehru jackets.</p>
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-900">All-day wear</p>
-                      <p className="mt-1 text-gray-500">Cushioned footbed for long events on your feet.</p>
-                    </div>
+                    {(product.stylingTips && product.stylingTips.length > 0
+                      ? product.stylingTips
+                      : [
+                          { title: 'Traditional attire', description: 'Raw-silk sherwanis, kurtas and pathanis.' },
+                          { title: 'Indo-western', description: 'Linen trousers, tapered chinos and Nehru jackets.' },
+                          { title: 'All-day wear', description: 'Cushioned footbed for long events on your feet.' },
+                        ]
+                    ).map((tip, idx) => (
+                      <div key={tip.title + idx}>
+                        <p className="font-semibold text-gray-900">{tip.title}</p>
+                        <p className="mt-1 text-gray-500">{tip.description}</p>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
 
               {activeTab === 'care' && (
                 <ul className="list-disc space-y-2 pl-5 text-sm">
-                  <li>Brush off surface dust with a soft brush or dry microfibre cloth.</li>
-                  <li>Don’t submerge in water or machine-wash.</li>
-                  <li>If wet, air-dry naturally away from direct sun or heat.</li>
-                  <li>Store in a breathable cotton bag with shoe trees to keep the shape.</li>
+                  {(product.careInstructions && product.careInstructions.length > 0
+                    ? product.careInstructions
+                    : [
+                        'Brush off surface dust with a soft brush or dry microfibre cloth.',
+                        'Don’t submerge in water or machine-wash.',
+                        'If wet, air-dry naturally away from direct sun or heat.',
+                        'Store in a breathable cotton bag with shoe trees to keep the shape.',
+                      ]
+                  ).map((line, idx) => (
+                    <li key={idx}>{line}</li>
+                  ))}
                 </ul>
               )}
             </div>

@@ -2,6 +2,7 @@ import React from 'react';
 import { SizeInventoryManager } from './SizeInventoryManager';
 import { ImageUploadField } from './ImageUploadField';
 import { Model3DUploadField } from './Model3DUploadField';
+import { ProductDetailsFieldsSection } from './ProductDetailsFieldsSection';
 import { inputCls, GENDER_SIZE_PRESETS } from './adminTypes';
 import { getAllCategories } from '../../constants/taxonomy';
 import { useCategories } from '../../context/CategoryContext';
@@ -75,6 +76,15 @@ export type ProductFormData = {
   additionalImg3: string;
   additionalImg4: string;
   arModelGlb?: string;
+  craftNote?: string;
+  materialsNote?: string;
+  stylingTitle1?: string;
+  stylingDesc1?: string;
+  stylingTitle2?: string;
+  stylingDesc2?: string;
+  stylingTitle3?: string;
+  stylingDesc3?: string;
+  careInstructionsText?: string;
 };
 
 interface AddProductModalProps {
@@ -276,6 +286,9 @@ export function AddProductModal({
               }
             />
           </div>
+
+          {/* Section 5 */}
+          <ProductDetailsFieldsSection formData={formData} setFormData={setFormData} />
 
           {/* Footer */}
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-gray-100 sticky bottom-0 bg-white pb-1">
@@ -492,6 +505,9 @@ export function EditProductModal({
               }
             />
           </div>
+
+          {/* Section 5 */}
+          <ProductDetailsFieldsSection formData={formData} setFormData={setFormData} />
 
           {/* Footer */}
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-gray-100 sticky bottom-0 bg-white pb-1">

@@ -1,6 +1,18 @@
+import { useState } from 'react';
 import { Icon } from '../../components/ui/Icon';
 import type { HeroSlide } from '../../context/HeroContext';
 import { HERO_PAGES, getHeroPageMeta } from '../../constants/heroPages';
+import {
+  DEFAULT_GENDER_CARDS,
+  type GenderCardId,
+  type GenderCategoryCard,
+} from '../../constants/genderCards';
+import {
+  DEFAULT_MEN_CATEGORY_CARDS,
+  type MenCategoryCardId,
+  type CuratedMenCategoryCard,
+} from '../../constants/menCategoryCards';
+import { ImageUploadField } from './ImageUploadField';
 
 interface BannersSectionProps {
   /** Selected storefront page (see HERO_PAGES). */
@@ -15,7 +27,100 @@ interface BannersSectionProps {
   onDelete: (id: string, title: string) => void;
   onAdd: () => void;
   onReset: () => void;
+  genderCards: GenderCategoryCard[];
+  onUpdateGenderCard: (id: GenderCardId, updates: Partial<GenderCategoryCard>) => void;
+  onResetGenderCards: () => void;
+  menCategoryCards: CuratedMenCategoryCard[];
+  onUpdateMenCategoryCard: (id: MenCategoryCardId, updates: Partial<CuratedMenCategoryCard>) => void;
+  onResetMenCategoryCards: () => void;
   showToast: (msg: string) => void;
+}
+
+function CollectionCardImageEditor({
+  title,
+  subtitle,
+  img,
+  defaultImg,
+  alt,
+  savedLabel,
+  onSave,
+  onReset,
+  showToast,
+}: {
+  title: string;
+  subtitle: string;
+  img: string;
+  defaultImg: string;
+  alt: string;
+  savedLabel: string;
+  onSave: (nextImg: string) => void;
+  onReset: () => void;
+  showToast: (msg: string) => void;
+}) {
+  const [draftImg, setDraftImg] = useState(img);
+
+  const trimmed = draftImg.trim();
+  const isDirty = Boolean(trimmed) && trimmed !== img;
+  const isCustom = img !== defaultImg;
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-sm font-bold text-gray-900 truncate">{title}</h3>
+          <p className="text-[11px] font-mono text-gray-400 truncate">{subtitle}</p>
+        </div>
+        {isCustom && (
+          <button
+            type="button"
+            onClick={() => {
+              onReset();
+              showToast(`${title} reset to default image.`);
+            }}
+            className="shrink-0 text-[11px] font-semibold text-gray-500 hover:text-gray-900 underline cursor-pointer"
+          >
+            Reset
+          </button>
+        )}
+      </div>
+
+      <div className="w-full aspect-[4/5] rounded-xl overflow-hidden bg-neutral-100 border border-gray-200">
+        <img
+          src={trimmed || img}
+          alt={alt}
+          className="w-full h-full object-cover object-center"
+          onError={(e) => {
+            (e.target as HTMLImageElement).src = defaultImg;
+          }}
+        />
+      </div>
+
+      <ImageUploadField
+        label="Card Image (4:5 Portrait)"
+        value={draftImg}
+        onChange={setDraftImg}
+        folder="hero"
+        compact
+      />
+
+      <button
+        type="button"
+        disabled={!isDirty}
+        onClick={() => {
+          if (!trimmed) return;
+          onSave(trimmed);
+          showToast(`${title} image updated!`);
+        }}
+        className={`w-full py-2 rounded-xl text-xs font-bold transition ${
+          isDirty
+            ? 'bg-primary hover:bg-[#5E0018] text-white shadow-sm cursor-pointer'
+            : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+        }`}
+      >
+        {isDirty ? 'Save Collection Image' : savedLabel}
+      </button>
+    </div>
+  );
 }
 
 export function BannersSection({
@@ -29,6 +134,12 @@ export function BannersSection({
   onDelete,
   onAdd,
   onReset,
+  genderCards,
+  onUpdateGenderCard,
+  onResetGenderCards,
+  menCategoryCards,
+  onUpdateMenCategoryCard,
+  onResetMenCategoryCards,
   showToast,
 }: BannersSectionProps) {
   const pageMeta = getHeroPageMeta(page);
@@ -299,6 +410,115 @@ export function BannersSection({
           </div>
         )}
       </div>
+
+      {page === 'home' && (
+        <div className="space-y-4 pt-2 border-t border-gray-200/80">
+          <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold text-gray-900">Homepage Collection Cards</h2>
+                <span className="bg-primary/10 text-primary text-xs font-bold px-2.5 py-0.5 rounded-full">
+                  3 Cards (Men · Women · Kids)
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-1 max-w-2xl">
+                The 3 portrait category cards displayed right below the hero carousel on{' '}
+                <span className="font-mono">/</span>. Recommended size: 4:5 portrait (e.g. 1080×1350px).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm("Reset Men's, Women's, and Kids' homepage collection card images to defaults?")) {
+                  onResetGenderCards();
+                  showToast('Homepage collection card images reset to defaults.');
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-50 text-xs font-semibold transition cursor-pointer shrink-0"
+            >
+              Reset All 3 Defaults
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {genderCards.map((card) => {
+              const defaultCard = DEFAULT_GENDER_CARDS.find((d) => d.id === card.id)!;
+              return (
+                <CollectionCardImageEditor
+                  key={`${card.id}-${card.img}`}
+                  title={card.title}
+                  subtitle={card.to}
+                  img={card.img}
+                  defaultImg={defaultCard.img}
+                  alt={card.alt}
+                  savedLabel="Saved on Homepage"
+                  onSave={(nextImg) => onUpdateGenderCard(card.id, { img: nextImg })}
+                  onReset={() =>
+                    onUpdateGenderCard(card.id, {
+                      img: defaultCard.img,
+                      imgWebp: defaultCard.imgWebp,
+                    })
+                  }
+                  showToast={showToast}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {page === 'men' && (
+        <div className="space-y-4 pt-2 border-t border-gray-200/80">
+          <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold text-gray-900">Footwear for Men Cards</h2>
+                <span className="bg-primary/10 text-primary text-xs font-bold px-2.5 py-0.5 rounded-full">
+                  4 Category Cards
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-1 max-w-2xl">
+                The 4 portrait category tiles displayed under &ldquo;Footwear for Men&rdquo; on{' '}
+                <span className="font-mono">/collections/men</span>. Recommended size: 4:5 portrait (e.g. 1080×1350px).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm('Reset all 4 Footwear for Men category card images to defaults?')) {
+                  onResetMenCategoryCards();
+                  showToast('Footwear for Men card images reset to defaults.');
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-50 text-xs font-semibold transition cursor-pointer shrink-0"
+            >
+              Reset All 4 Defaults
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {menCategoryCards.map((card) => {
+              const defaultCard = DEFAULT_MEN_CATEGORY_CARDS.find((d) => d.id === card.id)!;
+              return (
+                <CollectionCardImageEditor
+                  key={`${card.id}-${card.img}`}
+                  title={card.title}
+                  subtitle={card.subtitle}
+                  img={card.img}
+                  defaultImg={defaultCard.img}
+                  alt={card.alt}
+                  savedLabel="Saved on Men Page"
+                  onSave={(nextImg) => onUpdateMenCategoryCard(card.id, { img: nextImg })}
+                  onReset={() =>
+                    onUpdateMenCategoryCard(card.id, { img: defaultCard.img })
+                  }
+                  showToast={showToast}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

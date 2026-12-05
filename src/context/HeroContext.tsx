@@ -5,6 +5,10 @@ import {
   saveHeroSlideToSupabase,
   deleteHeroSlideFromSupabase,
   checkHeroSlidesPageColumn,
+  getGenderCardsFromSupabase,
+  saveGenderCardsToSupabase,
+  getMenCategoryCardsFromSupabase,
+  saveMenCategoryCardsToSupabase,
   isSupabaseConfigured,
 } from '../lib/supabase';
 import {
@@ -12,6 +16,18 @@ import {
   HERO_PAGES,
   getDefaultSlidesForPage,
 } from '../constants/heroPages';
+import {
+  DEFAULT_GENDER_CARDS,
+  normalizeGenderCards,
+  type GenderCardId,
+  type GenderCategoryCard,
+} from '../constants/genderCards';
+import {
+  DEFAULT_MEN_CATEGORY_CARDS,
+  normalizeMenCategoryCards,
+  type MenCategoryCardId,
+  type CuratedMenCategoryCard,
+} from '../constants/menCategoryCards';
 
 export interface HeroSlide {
   id: string;
@@ -31,9 +47,12 @@ export interface HeroSlide {
   isActive?: boolean;
 }
 
-export { DEFAULT_HERO_SLIDES };
+export { DEFAULT_HERO_SLIDES, DEFAULT_GENDER_CARDS, DEFAULT_MEN_CATEGORY_CARDS };
+export type { GenderCardId, GenderCategoryCard, MenCategoryCardId, CuratedMenCategoryCard };
 
 const STORAGE_KEY = 'craftyoursole_hero_slides_v1';
+const GENDER_CARDS_STORAGE_KEY = 'craftyoursole_gender_cards_v1';
+const MEN_CARDS_STORAGE_KEY = 'craftyoursole_men_category_cards_v1';
 
 const pageOf = (s: HeroSlide) => s.page || 'home';
 
@@ -62,6 +81,14 @@ interface HeroContextType {
   moveSlide: (page: string, index: number, direction: 'up' | 'down') => void;
   toggleSlideActive: (id: string) => void;
   resetPage: (page: string) => void;
+  /** Homepage Men's / Women's / Kids' collection cards. */
+  genderCards: GenderCategoryCard[];
+  updateGenderCard: (id: GenderCardId, updates: Partial<GenderCategoryCard>) => void;
+  resetGenderCards: () => void;
+  /** Men page "Footwear for Men" curated category cards. */
+  menCategoryCards: CuratedMenCategoryCard[];
+  updateMenCategoryCard: (id: MenCategoryCardId, updates: Partial<CuratedMenCategoryCard>) => void;
+  resetMenCategoryCards: () => void;
   /**
    * false when the database is missing the `page` column (SQL script not run
    * yet): only homepage banners can be saved until then. null = not checked.
@@ -87,6 +114,49 @@ export function HeroProvider({ children }: { children: React.ReactNode }) {
     return DEFAULT_HERO_SLIDES;
   });
   const [pageColumnReady, setPageColumnReady] = useState<boolean | null>(null);
+  const [genderCards, setGenderCards] = useState<GenderCategoryCard[]>(() => {
+    try {
+      const stored = localStorage.getItem(GENDER_CARDS_STORAGE_KEY);
+      if (stored) {
+        return normalizeGenderCards(JSON.parse(stored));
+      }
+    } catch (e) {
+      console.warn('Failed to load gender cards from localStorage', e);
+    }
+    return DEFAULT_GENDER_CARDS;
+  });
+
+  const genderCardsRef = useRef(genderCards);
+  useEffect(() => {
+    genderCardsRef.current = genderCards;
+    try {
+      localStorage.setItem(GENDER_CARDS_STORAGE_KEY, JSON.stringify(genderCards));
+    } catch (e) {
+      console.warn('Failed to save gender cards to localStorage', e);
+    }
+  }, [genderCards]);
+
+  const [menCategoryCards, setMenCategoryCards] = useState<CuratedMenCategoryCard[]>(() => {
+    try {
+      const stored = localStorage.getItem(MEN_CARDS_STORAGE_KEY);
+      if (stored) {
+        return normalizeMenCategoryCards(JSON.parse(stored));
+      }
+    } catch (e) {
+      console.warn('Failed to load men category cards from localStorage', e);
+    }
+    return DEFAULT_MEN_CATEGORY_CARDS;
+  });
+
+  const menCategoryCardsRef = useRef(menCategoryCards);
+  useEffect(() => {
+    menCategoryCardsRef.current = menCategoryCards;
+    try {
+      localStorage.setItem(MEN_CARDS_STORAGE_KEY, JSON.stringify(menCategoryCards));
+    } catch (e) {
+      console.warn('Failed to save men category cards to localStorage', e);
+    }
+  }, [menCategoryCards]);
 
   const slidesRef = useRef(slides);
   useEffect(() => {
@@ -113,6 +183,24 @@ export function HeroProvider({ children }: { children: React.ReactNode }) {
       checkHeroSlidesPageColumn()
         .then((ok) => mounted && setPageColumnReady(ok))
         .catch(() => {});
+      getGenderCardsFromSupabase()
+        .then((remoteCards) => {
+          if (mounted && remoteCards) {
+            setGenderCards(remoteCards);
+          }
+        })
+        .catch((err) => {
+          console.warn('[HeroContext] Supabase gender cards sync skipped:', err);
+        });
+      getMenCategoryCardsFromSupabase()
+        .then((remoteCards) => {
+          if (mounted && remoteCards) {
+            setMenCategoryCards(remoteCards);
+          }
+        })
+        .catch((err) => {
+          console.warn('[HeroContext] Supabase men category cards sync skipped:', err);
+        });
     }
     return () => {
       mounted = false;
@@ -226,6 +314,69 @@ export function HeroProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const updateGenderCard = useCallback(
+    (id: GenderCardId, updates: Partial<GenderCategoryCard>) => {
+      const next = normalizeGenderCards(
+        genderCardsRef.current.map((c) => {
+          if (c.id !== id) return c;
+          const nextImg = typeof updates.img === 'string' ? updates.img.trim() : c.img;
+          return {
+            ...c,
+            ...updates,
+            img: nextImg,
+            imgWebp:
+              'img' in updates && updates.imgWebp === undefined
+                ? undefined
+                : (updates.imgWebp ?? c.imgWebp),
+          };
+        })
+      );
+      genderCardsRef.current = next;
+      setGenderCards(next);
+      if (isSupabaseConfigured) {
+        saveGenderCardsToSupabase(next).catch(() => {});
+      }
+    },
+    []
+  );
+
+  const resetGenderCards = useCallback(() => {
+    genderCardsRef.current = DEFAULT_GENDER_CARDS;
+    setGenderCards(DEFAULT_GENDER_CARDS);
+    if (isSupabaseConfigured) {
+      saveGenderCardsToSupabase(DEFAULT_GENDER_CARDS).catch(() => {});
+    }
+  }, []);
+
+  const updateMenCategoryCard = useCallback(
+    (id: MenCategoryCardId, updates: Partial<CuratedMenCategoryCard>) => {
+      const next = normalizeMenCategoryCards(
+        menCategoryCardsRef.current.map((c) => {
+          if (c.id !== id) return c;
+          return {
+            ...c,
+            ...updates,
+            img: typeof updates.img === 'string' ? updates.img.trim() : c.img,
+          };
+        })
+      );
+      menCategoryCardsRef.current = next;
+      setMenCategoryCards(next);
+      if (isSupabaseConfigured) {
+        saveMenCategoryCardsToSupabase(next).catch(() => {});
+      }
+    },
+    []
+  );
+
+  const resetMenCategoryCards = useCallback(() => {
+    menCategoryCardsRef.current = DEFAULT_MEN_CATEGORY_CARDS;
+    setMenCategoryCards(DEFAULT_MEN_CATEGORY_CARDS);
+    if (isSupabaseConfigured) {
+      saveMenCategoryCardsToSupabase(DEFAULT_MEN_CATEGORY_CARDS).catch(() => {});
+    }
+  }, []);
+
   const value = useMemo(
     () => ({
       slides,
@@ -238,6 +389,12 @@ export function HeroProvider({ children }: { children: React.ReactNode }) {
       moveSlide,
       toggleSlideActive,
       resetPage,
+      genderCards,
+      updateGenderCard,
+      resetGenderCards,
+      menCategoryCards,
+      updateMenCategoryCard,
+      resetMenCategoryCards,
       pageColumnReady,
     }),
     [
@@ -251,6 +408,12 @@ export function HeroProvider({ children }: { children: React.ReactNode }) {
       moveSlide,
       toggleSlideActive,
       resetPage,
+      genderCards,
+      updateGenderCard,
+      resetGenderCards,
+      menCategoryCards,
+      updateMenCategoryCard,
+      resetMenCategoryCards,
       pageColumnReady,
     ]
   );

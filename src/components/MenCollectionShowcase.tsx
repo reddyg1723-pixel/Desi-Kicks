@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Icon } from './ui/Icon';
 import { PageHeroCarousel } from './PageHeroCarousel';
+import { useHero } from '../context/HeroContext';
 
 interface MenCollectionShowcaseProps {
   selectedSubcategory: string;
@@ -11,55 +12,12 @@ interface MenCollectionShowcaseProps {
   subcategoryCounts?: Map<string, number>;
 }
 
-interface CuratedMenCategory {
-  id: string;
-  title: string;
-  subtitle: string;
-  img: string;
-  groupName: string;
-  alt: string;
-}
-
-const CURATED_MEN_CATEGORIES: CuratedMenCategory[] = [
-  {
-    id: 'mens-shoes',
-    title: 'Shoes & Sneakers',
-    subtitle: 'Sneakers, Sports, Formal & Loafers',
-    img: '/hero/men-cat-sports.jpg',
-    groupName: 'Shoes',
-    alt: "Men's Sneakers, Sports Shoes, Formal Shoes, Loafers & Boots",
-  },
-  {
-    id: 'mens-slippers',
-    title: 'Slippers',
-    subtitle: 'Daily Wear, Casual, Comfort & House',
-    img: '/hero/men-cat-casual.jpg',
-    groupName: 'Slippers',
-    alt: "Men's Daily Wear, Casual & Comfort Slippers",
-  },
-  {
-    id: 'mens-sandals-ortho',
-    title: 'Sandals & Ortho',
-    subtitle: 'Sandals, Ortho Casuals & Arch Support',
-    img: '/hero/men-cat-slides.jpg',
-    groupName: 'Sandals & Ortho',
-    alt: "Men's Sandals, Orthopaedic Casuals & Arch Support Footwear",
-  },
-  {
-    id: 'mens-ethnic',
-    title: 'Ethnic Footwear',
-    subtitle: 'Traditional, Leather Ethnic & Festive',
-    img: '/hero/category-men.webp',
-    groupName: 'Ethnic Footwear',
-    alt: "Men's Traditional, Leather Ethnic & Festive Footwear",
-  },
-];
-
 export function MenCollectionShowcase({
   selectedGroup,
   onSelectSubcategory,
   onSelectGroup,
 }: MenCollectionShowcaseProps) {
+  const { menCategoryCards } = useHero();
   const categoriesScrollRef = useRef<HTMLDivElement>(null);
 
   const scrollCategories = (direction: 'left' | 'right') => {
@@ -130,7 +88,7 @@ export function MenCollectionShowcase({
           ref={categoriesScrollRef}
           className="flex items-center gap-4 sm:gap-6 overflow-x-auto pb-4 scroll-smooth scrollbar-none snap-x snap-mandatory"
         >
-          {CURATED_MEN_CATEGORIES.map((cat) => {
+          {menCategoryCards.map((cat) => {
             const isSelected = selectedGroup?.toLowerCase() === cat.groupName.toLowerCase();
             return (
               <div

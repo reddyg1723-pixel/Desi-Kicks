@@ -80,6 +80,24 @@ export { ALL_ADMIN_SIZES, GENDER_SIZE_PRESETS };
 
 const CATEGORIES = getAllCategories();
 
+function parseExtraProductDetails(data: ProductFormData) {
+  const stylingTips = [
+    { title: (data.stylingTitle1 || '').trim(), description: (data.stylingDesc1 || '').trim() },
+    { title: (data.stylingTitle2 || '').trim(), description: (data.stylingDesc2 || '').trim() },
+    { title: (data.stylingTitle3 || '').trim(), description: (data.stylingDesc3 || '').trim() },
+  ].filter((t) => t.title || t.description);
+  const careInstructions = (data.careInstructionsText || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  return {
+    craftNote: data.craftNote?.trim() || undefined,
+    materialsNote: data.materialsNote?.trim() || undefined,
+    stylingTips: stylingTips.length > 0 ? stylingTips : undefined,
+    careInstructions: careInstructions.length > 0 ? careInstructions : undefined,
+  };
+}
+
 export function AdminPage() {
   const navigate = useNavigate();
   const {
@@ -101,6 +119,12 @@ export function AdminPage() {
     toggleSlideActive: toggleHeroSlideActive,
     resetPage: resetHeroPage,
     getPageSlides: getHeroPageSlides,
+    genderCards,
+    updateGenderCard,
+    resetGenderCards,
+    menCategoryCards,
+    updateMenCategoryCard,
+    resetMenCategoryCards,
     pageColumnReady: heroPageColumnReady,
   } = useHero();
 
@@ -445,6 +469,15 @@ export function AdminPage() {
     additionalImg3: '',
     additionalImg4: '',
     arModelGlb: '',
+    craftNote: '',
+    materialsNote: '',
+    stylingTitle1: '',
+    stylingDesc1: '',
+    stylingTitle2: '',
+    stylingDesc2: '',
+    stylingTitle3: '',
+    stylingDesc3: '',
+    careInstructionsText: '',
   });
 
   const [addSelectedSizes, setAddSelectedSizes] = useState<string[]>([
@@ -516,6 +549,7 @@ export function AdminPage() {
       sizes: finalSizes,
       variants,
       arModelGlb: formData.arModelGlb ? formData.arModelGlb.trim() : undefined,
+      ...parseExtraProductDetails(formData),
       isActive: true,
     };
 
@@ -551,6 +585,15 @@ export function AdminPage() {
       additionalImg3: '',
       additionalImg4: '',
       arModelGlb: '',
+      craftNote: '',
+      materialsNote: '',
+      stylingTitle1: '',
+      stylingDesc1: '',
+      stylingTitle2: '',
+      stylingDesc2: '',
+      stylingTitle3: '',
+      stylingDesc3: '',
+      careInstructionsText: '',
     });
   };
 
@@ -578,6 +621,15 @@ export function AdminPage() {
     additionalImg3: '',
     additionalImg4: '',
     arModelGlb: '',
+    craftNote: '',
+    materialsNote: '',
+    stylingTitle1: '',
+    stylingDesc1: '',
+    stylingTitle2: '',
+    stylingDesc2: '',
+    stylingTitle3: '',
+    stylingDesc3: '',
+    careInstructionsText: '',
   });
   const [editSelectedSizes, setEditSelectedSizes] = useState<string[]>([]);
   const [editSizeStocks, setEditSizeStocks] = useState<Record<string, number>>({});
@@ -619,6 +671,15 @@ export function AdminPage() {
       additionalImg3: addImages[2] || '',
       additionalImg4: addImages[3] || '',
       arModelGlb: prod.arModelGlb || '',
+      craftNote: prod.craftNote || '',
+      materialsNote: prod.materialsNote || '',
+      stylingTitle1: prod.stylingTips?.[0]?.title || '',
+      stylingDesc1: prod.stylingTips?.[0]?.description || '',
+      stylingTitle2: prod.stylingTips?.[1]?.title || '',
+      stylingDesc2: prod.stylingTips?.[1]?.description || '',
+      stylingTitle3: prod.stylingTips?.[2]?.title || '',
+      stylingDesc3: prod.stylingTips?.[2]?.description || '',
+      careInstructionsText: prod.careInstructions?.join('\n') || '',
     });
     setIsEditModalOpen(true);
   };
@@ -668,6 +729,7 @@ export function AdminPage() {
       img: editFormData.img.trim(),
       additionalImages,
       arModelGlb: editFormData.arModelGlb ? editFormData.arModelGlb.trim() : undefined,
+      ...parseExtraProductDetails(editFormData),
       sizes: finalSizes,
       variants,
     });
@@ -978,6 +1040,12 @@ export function AdminPage() {
                   onDelete={deleteHeroSlide}
                   onAdd={handleOpenAddBannerModal}
                   onReset={() => resetHeroPage(bannerPage)}
+                  genderCards={genderCards}
+                  onUpdateGenderCard={updateGenderCard}
+                  onResetGenderCards={resetGenderCards}
+                  menCategoryCards={menCategoryCards}
+                  onUpdateMenCategoryCard={updateMenCategoryCard}
+                  onResetMenCategoryCards={resetMenCategoryCards}
                   showToast={showToast}
                 />
               )}

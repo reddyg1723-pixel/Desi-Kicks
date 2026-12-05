@@ -10,6 +10,7 @@ import {
   deductVariantStockInSupabase,
   isSupabaseConfigured,
   writeLocalArModelEntry,
+  writeLocalProductDetailsEntry,
 } from '../lib/supabase';
 
 const INITIAL_PRODUCTS: Product[] = [];
@@ -110,6 +111,20 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
       writeLocalArModelEntry([tempId, newProduct.slug], input.arModelGlb);
     }
 
+    if (
+      input.craftNote ||
+      input.materialsNote ||
+      (input.stylingTips && input.stylingTips.length > 0) ||
+      (input.careInstructions && input.careInstructions.length > 0)
+    ) {
+      writeLocalProductDetailsEntry([tempId, newProduct.slug], {
+        craftNote: input.craftNote,
+        materialsNote: input.materialsNote,
+        stylingTips: input.stylingTips,
+        careInstructions: input.careInstructions,
+      });
+    }
+
     if (isSupabaseConfigured) {
       createProductInSupabase(input, newProduct.slug)
         .then((remoteProduct) => {
@@ -117,7 +132,14 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
             setProducts((prev) =>
               prev.map((p) =>
                 p.id === tempId
-                  ? { ...remoteProduct, arModelGlb: remoteProduct.arModelGlb ?? p.arModelGlb }
+                  ? {
+                      ...remoteProduct,
+                      arModelGlb: remoteProduct.arModelGlb ?? p.arModelGlb,
+                      craftNote: remoteProduct.craftNote ?? p.craftNote,
+                      materialsNote: remoteProduct.materialsNote ?? p.materialsNote,
+                      stylingTips: remoteProduct.stylingTips ?? p.stylingTips,
+                      careInstructions: remoteProduct.careInstructions ?? p.careInstructions,
+                    }
                   : p
               )
             );
@@ -137,6 +159,20 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
       const target = prev.find((item) => item.id === id);
       if ('arModelGlb' in updates) {
         writeLocalArModelEntry([id, ...(target?.slug ? [target.slug] : [])], updates.arModelGlb);
+      }
+      if (
+        'craftNote' in updates ||
+        'materialsNote' in updates ||
+        'stylingTips' in updates ||
+        'careInstructions' in updates
+      ) {
+        writeLocalProductDetailsEntry([id, ...(target?.slug ? [target.slug] : [])], {
+          craftNote: 'craftNote' in updates ? updates.craftNote : target?.craftNote,
+          materialsNote: 'materialsNote' in updates ? updates.materialsNote : target?.materialsNote,
+          stylingTips: 'stylingTips' in updates ? updates.stylingTips : target?.stylingTips,
+          careInstructions:
+            'careInstructions' in updates ? updates.careInstructions : target?.careInstructions,
+        });
       }
       return prev.map((item) => (item.id === id ? { ...item, ...updates } : item));
     });

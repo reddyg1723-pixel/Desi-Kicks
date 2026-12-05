@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Order, OrderItem } from '../types/order';
-import type { Product, NewProductInput, ProductGender } from '../types/product';
+import type { Product, NewProductInput, ProductGender, ProductStylingTip } from '../types/product';
 import type { HeroSlide } from '../context/HeroContext';
 import type { FooterContent } from '../types/footer';
 import type { FaqItem, NewFaqInput } from '../types/faq';
@@ -12,6 +12,11 @@ import type {
   SizeGuideEntry,
 } from '../constants/sizeGuide';
 import { sanitizeDeliverySettings, type DeliverySettings } from '../types/delivery';
+import { normalizeGenderCards, type GenderCategoryCard } from '../constants/genderCards';
+import {
+  normalizeMenCategoryCards,
+  type CuratedMenCategoryCard,
+} from '../constants/menCategoryCards';
 
 export interface AdminCoupon {
   id: string;
@@ -59,6 +64,105 @@ export const supabase = isSupabaseConfigured
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AR_MODELS_LOCAL_KEY = 'craftyoursole_product_ar_models';
 const AR_MODELS_SETTING_KEY = 'product_ar_models';
+const DETAILS_LOCAL_KEY = 'craftyoursole_product_details_overrides';
+const DETAILS_SETTING_KEY = 'product_details_overrides';
+
+export interface ProductExtraDetails {
+  craftNote?: string;
+  materialsNote?: string;
+  stylingTips?: ProductStylingTip[];
+  careInstructions?: string[];
+}
+
+export function readLocalProductDetailsMap(): Record<string, ProductExtraDetails> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(DETAILS_LOCAL_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, ProductExtraDetails>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeLocalProductDetailsEntry(
+  keys: string[],
+  details?: ProductExtraDetails | null
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const map = readLocalProductDetailsMap();
+    const hasValues =
+      details &&
+      (Boolean(details.craftNote) ||
+        Boolean(details.materialsNote) ||
+        (details.stylingTips && details.stylingTips.length > 0) ||
+        (details.careInstructions && details.careInstructions.length > 0));
+    for (const k of keys) {
+      if (!k) continue;
+      if (hasValues && details) {
+        map[k] = details;
+      } else {
+        delete map[k];
+      }
+    }
+    localStorage.setItem(DETAILS_LOCAL_KEY, JSON.stringify(map));
+  } catch {
+    // ignore localStorage quota errors
+  }
+}
+
+async function getRemoteProductDetailsMapFromSupabase(): Promise<Record<string, ProductExtraDetails>> {
+  if (!supabase) return {};
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', DETAILS_SETTING_KEY)
+      .maybeSingle();
+    if (error || !data?.value || typeof data.value !== 'object') return {};
+    return data.value as Record<string, ProductExtraDetails>;
+  } catch {
+    return {};
+  }
+}
+
+async function saveProductDetailsMapToSupabase(
+  keys: string[],
+  details?: ProductExtraDetails | null
+): Promise<void> {
+  writeLocalProductDetailsEntry(keys, details);
+  if (!supabase) return;
+  try {
+    const existing = await getRemoteProductDetailsMapFromSupabase();
+    const next: Record<string, ProductExtraDetails> = { ...existing };
+    const hasValues =
+      details &&
+      (Boolean(details.craftNote) ||
+        Boolean(details.materialsNote) ||
+        (details.stylingTips && details.stylingTips.length > 0) ||
+        (details.careInstructions && details.careInstructions.length > 0));
+    for (const k of keys) {
+      if (!k) continue;
+      if (hasValues && details) {
+        next[k] = details;
+      } else {
+        delete next[k];
+      }
+    }
+    await supabase.from('site_settings').upsert(
+      {
+        key: DETAILS_SETTING_KEY,
+        value: next,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+  } catch {
+    // non-fatal fallback
+  }
+}
 
 export function readLocalArModelMap(): Record<string, string> {
   if (typeof window === 'undefined') return {};
@@ -156,13 +260,14 @@ async function resolveProductId(idOrSlug: string): Promise<string | null> {
 export async function getProductsFromSupabase(): Promise<Product[]> {
   if (!supabase) return [];
   try {
-    const [{ data, error }, remoteArMap] = await Promise.all([
+    const [{ data, error }, remoteArMap, remoteDetailsMap] = await Promise.all([
       supabase
         .from('products')
         .select('*, product_variants(size, stock)')
         .eq('is_active', true)
         .order('created_at', { ascending: false }),
       getRemoteArModelMapFromSupabase(),
+      getRemoteProductDetailsMapFromSupabase(),
     ]);
 
     if (error) {
@@ -173,6 +278,7 @@ export async function getProductsFromSupabase(): Promise<Product[]> {
     if (!data) return [];
 
     const localArMap = readLocalArModelMap();
+    const localDetailsMap = readLocalProductDetailsMap();
 
     return data.map((item: Record<string, unknown>) => {
       const rawVariants = Array.isArray(item.product_variants) ? item.product_variants : [];
@@ -188,6 +294,11 @@ export async function getProductsFromSupabase(): Promise<Product[]> {
         remoteArMap[slugStr] ||
         localArMap[idStr] ||
         localArMap[slugStr];
+      const extraDetails =
+        remoteDetailsMap[idStr] ||
+        remoteDetailsMap[slugStr] ||
+        localDetailsMap[idStr] ||
+        localDetailsMap[slugStr];
 
       return {
         id: idStr,
@@ -205,6 +316,10 @@ export async function getProductsFromSupabase(): Promise<Product[]> {
         additionalImages: Array.isArray(item.additional_images) ? (item.additional_images as string[]) : [],
         description: String(item.description || ''),
         story: String(item.story || ''),
+        craftNote: extraDetails?.craftNote,
+        materialsNote: extraDetails?.materialsNote,
+        stylingTips: extraDetails?.stylingTips,
+        careInstructions: extraDetails?.careInstructions,
         upperMaterial: String(item.upper_material || 'Full-Grain Vegan Leather'),
         soleMaterial: String(item.sole_material || 'TPR Anti-Skid Rubber'),
         insoleType: String(item.insole_type || 'Orthopedic Memory Foam'),
@@ -320,6 +435,20 @@ export async function createProductInSupabase(
       await saveArModelMapToSupabase([String(newProd.id), String(newProd.slug)], input.arModelGlb);
     }
 
+    if (
+      input.craftNote ||
+      input.materialsNote ||
+      (input.stylingTips && input.stylingTips.length > 0) ||
+      (input.careInstructions && input.careInstructions.length > 0)
+    ) {
+      await saveProductDetailsMapToSupabase([String(newProd.id), String(newProd.slug)], {
+        craftNote: input.craftNote,
+        materialsNote: input.materialsNote,
+        stylingTips: input.stylingTips,
+        careInstructions: input.careInstructions,
+      });
+    }
+
     return {
       id: String(newProd.id),
       slug: String(newProd.slug),
@@ -336,6 +465,10 @@ export async function createProductInSupabase(
       additionalImages: Array.isArray(newProd.additional_images) ? (newProd.additional_images as string[]) : [],
       description: String(newProd.description || ''),
       story: String(newProd.story || ''),
+      craftNote: input.craftNote,
+      materialsNote: input.materialsNote,
+      stylingTips: input.stylingTips,
+      careInstructions: input.careInstructions,
       upperMaterial: String(newProd.upper_material || ''),
       soleMaterial: String(newProd.sole_material || ''),
       insoleType: String(newProd.insole_type || ''),
@@ -440,6 +573,23 @@ export async function updateProductInSupabase(
       await saveArModelMapToSupabase(
         [id, targetId, ...(updates.slug ? [updates.slug] : [])],
         updates.arModelGlb
+      );
+    }
+
+    if (
+      'craftNote' in updates ||
+      'materialsNote' in updates ||
+      'stylingTips' in updates ||
+      'careInstructions' in updates
+    ) {
+      await saveProductDetailsMapToSupabase(
+        [id, targetId, ...(updates.slug ? [updates.slug] : [])],
+        {
+          craftNote: updates.craftNote,
+          materialsNote: updates.materialsNote,
+          stylingTips: updates.stylingTips,
+          careInstructions: updates.careInstructions,
+        }
       );
     }
 
@@ -1335,6 +1485,100 @@ export async function saveFooterContentToSupabase(content: FooterContent): Promi
     return true;
   } catch (err) {
     console.warn('[Supabase] saveFooterContent exception:', err);
+    return false;
+  }
+}
+
+/**
+ * Fetch homepage Men/Women/Kids collection card images from Supabase 'site_settings'
+ */
+export async function getGenderCardsFromSupabase(): Promise<GenderCategoryCard[] | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', 'homepage_gender_cards')
+      .maybeSingle();
+
+    if (error || !data?.value) return null;
+    return normalizeGenderCards(data.value);
+  } catch (err) {
+    console.warn('[Supabase] getGenderCards exception:', err);
+    return null;
+  }
+}
+
+/**
+ * Save homepage Men/Women/Kids collection card images into Supabase 'site_settings'
+ */
+export async function saveGenderCardsToSupabase(cards: GenderCategoryCard[]): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.from('site_settings').upsert(
+      {
+        key: 'homepage_gender_cards',
+        value: cards,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+
+    if (error) {
+      console.warn('[Supabase] Save homepage_gender_cards error:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[Supabase] saveGenderCards exception:', err);
+    return false;
+  }
+}
+
+/**
+ * Fetch Men page "Footwear for Men" category card images from Supabase 'site_settings'
+ */
+export async function getMenCategoryCardsFromSupabase(): Promise<CuratedMenCategoryCard[] | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', 'men_category_cards')
+      .maybeSingle();
+
+    if (error || !data?.value) return null;
+    return normalizeMenCategoryCards(data.value);
+  } catch (err) {
+    console.warn('[Supabase] getMenCategoryCards exception:', err);
+    return null;
+  }
+}
+
+/**
+ * Save Men page "Footwear for Men" category card images into Supabase 'site_settings'
+ */
+export async function saveMenCategoryCardsToSupabase(
+  cards: CuratedMenCategoryCard[]
+): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.from('site_settings').upsert(
+      {
+        key: 'men_category_cards',
+        value: cards,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+
+    if (error) {
+      console.warn('[Supabase] Save men_category_cards error:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[Supabase] saveMenCategoryCards exception:', err);
     return false;
   }
 }

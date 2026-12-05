@@ -5,6 +5,11 @@ export interface ProductVariant {
 
 export type ProductGender = 'Men' | 'Women' | 'Kids' | 'Unisex';
 
+export interface ProductStylingTip {
+  title: string;
+  description: string;
+}
+
 export interface Product {
   id: string;
   slug: string;
@@ -21,6 +26,10 @@ export interface Product {
   additionalImages?: string[];
   description: string;
   story: string;
+  craftNote?: string;
+  materialsNote?: string;
+  stylingTips?: ProductStylingTip[];
+  careInstructions?: string[];
   upperMaterial: string;
   soleMaterial: string;
   insoleType: string;
